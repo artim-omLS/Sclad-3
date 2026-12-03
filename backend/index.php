@@ -445,6 +445,468 @@ if ($path === '/api/admin/users' && $method === 'GET') {
     }
 }
 
+$isStockRequest = preg_match(
+    '#^/api/warehouses/([1-9][0-9]*)/stock$#',
+    $path,
+    $stockMatches
+);
+
+if (
+    $method === 'GET' &&
+    (
+        $path === '/api/products' ||
+        $path === '/api/suppliers' ||
+        $isStockRequest
+    )
+) {
+    try {
+        $pdo = connectDatabase();
+
+        $user = currentUser($pdo);
+
+        if (
+            $user['role'] !== 'admin' &&
+            $user['role'] !== 'storekeeper'
+        ) {
+            respond(403, [
+                'error' => 'Недостаточно прав.',
+            ]);
+        }
+
+        if ($path === '/api/products') {
+            $query = $pdo->query(
+                'SELECT products.id, products.sku, products.barcode,
+                        products.name, products.unit,
+                        products.min_quantity, products.is_active,
+                        suppliers.name AS supplier_name
+                 FROM products
+                 LEFT JOIN suppliers
+                     ON suppliers.id = products.supplier_id
+                 ORDER BY products.id'
+            );
+
+            respond(200, [
+                'products' => $query->fetchAll(),
+            ]);
+        }
+
+        if ($path === '/api/suppliers') {
+            $query = $pdo->query(
+                'SELECT id, name, contact_name, phone, email
+                 FROM suppliers
+                 ORDER BY id'
+            );
+
+            respond(200, [
+                'suppliers' => $query->fetchAll(),
+            ]);
+        }
+
+        $warehouseId = (int) $stockMatches[1];
+
+        if ($user['role'] === 'admin') {
+            $warehouseQuery = $pdo->prepare(
+                'SELECT id, name
+                 FROM warehouses
+                 WHERE id = ?'
+            );
+
+            $warehouseQuery->execute([$warehouseId]);
+
+            if (!$warehouseQuery->fetch()) {
+                respond(404, [
+                    'error' => 'Склад не найден.',
+                ]);
+            }
+        } else {
+
+            $accessQuery = $pdo->prepare(
+                'SELECT warehouse_id
+                 FROM user_warehouses
+                 WHERE user_id = ?
+                   AND warehouse_id = ?'
+            );
+
+            $accessQuery->execute([
+                (int) $user['id'],
+                $warehouseId,
+            ]);
+
+            if (!$accessQuery->fetch()) {
+                respond(403, [
+                    'error' => 'Нет доступа к этому складу.',
+                ]);
+            }
+        }
+
+        $stockQuery = $pdo->prepare(
+            'SELECT products.id AS product_id,
+                    products.sku,
+                    products.name,
+                    products.unit,
+                    products.min_quantity,
+                    stock_balances.quantity,
+                    CASE
+                        WHEN stock_balances.quantity < products.min_quantity
+                        THEN 1
+                        ELSE 0
+                    END AS is_below_minimum
+             FROM stock_balances
+             JOIN products
+                 ON products.id = stock_balances.product_id
+             WHERE stock_balances.warehouse_id = ?
+             ORDER BY products.id'
+        );
+
+        $stockQuery->execute([$warehouseId]);
+
+        respond(200, [
+            'warehouse_id' => $warehouseId,
+            'stock' => $stockQuery->fetchAll(),
+        ]);
+    } catch (PDOException $exception) {
+        respond(500, [
+            'error' => 'Не удалось получить данные.',
+        ]);
+    }
+}
+
+$isSupplierCreate = $method === 'POST' && $path === '/api/suppliers';
+
+$isSupplierUpdate = $method === 'PUT' && preg_match(
+    '#^/api/suppliers/([1-9][0-9]*)$#',
+    $path,
+    $supplierMatches
+);
+
+if ($isSupplierCreate || $isSupplierUpdate) {
+    try {
+        $pdo = connectDatabase();
+        $user = currentUser($pdo);
+
+        if ($user['role'] !== 'admin') {
+            respond(403, [
+                'error' => 'Изменять поставщиков может только администратор.',
+            ]);
+        }
+
+        $data = readJson();
+
+        $limits = [
+            'name' => 150,
+            'contact_name' => 150,
+            'phone' => 40,
+            'email' => 190,
+        ];
+
+        $values = [];
+
+        foreach ($limits as $field => $maxLength) {
+            $value = $data[$field] ?? null;
+
+            if ($value !== null && !is_string($value)) {
+                respond(422, [
+                    'error' => "Поле {$field} должно быть строкой.",
+                ]);
+            }
+
+            if (is_string($value)) {
+                $value = trim($value);
+            }
+
+            if ($field === 'name' && ($value === null || $value === '')) {
+                respond(422, [
+                    'error' => 'Укажите название поставщика.',
+                ]);
+            }
+
+            if ($value !== null && strlen($value) > $maxLength) {
+                respond(422, [
+                    'error' => "Поле {$field} слишком длинное.",
+                ]);
+            }
+
+            if ($field !== 'name' && $value === '') {
+                $value = null;
+            }
+
+            $values[$field] = $value;
+        }
+
+        if (
+            $values['email'] !== null &&
+            !filter_var($values['email'], FILTER_VALIDATE_EMAIL)
+        ) {
+            respond(422, [
+                'error' => 'Проверьте email поставщика.',
+            ]);
+        }
+
+        if ($isSupplierCreate) {
+            $query = $pdo->prepare(
+                'INSERT INTO suppliers (name, contact_name, phone, email)
+                 VALUES (?, ?, ?, ?)'
+            );
+
+            $query->execute([
+                $values['name'],
+                $values['contact_name'],
+                $values['phone'],
+                $values['email'],
+            ]);
+
+            respond(201, [
+                'message' => 'Поставщик добавлен.',
+                'supplier' => [
+                    'id' => (int) $pdo->lastInsertId(),
+                    'name' => $values['name'],
+                    'contact_name' => $values['contact_name'],
+                    'phone' => $values['phone'],
+                    'email' => $values['email'],
+                ],
+            ]);
+        }
+
+        $supplierId = (int) $supplierMatches[1];
+
+        $checkQuery = $pdo->prepare(
+            'SELECT id FROM suppliers WHERE id = ?'
+        );
+        $checkQuery->execute([$supplierId]);
+
+        if ($checkQuery->fetchColumn() === false) {
+            respond(404, [
+                'error' => 'Поставщик не найден.',
+            ]);
+        }
+
+        $query = $pdo->prepare(
+            'UPDATE suppliers
+             SET name = ?, contact_name = ?, phone = ?, email = ?
+             WHERE id = ?'
+        );
+
+        $query->execute([
+            $values['name'],
+            $values['contact_name'],
+            $values['phone'],
+            $values['email'],
+            $supplierId,
+        ]);
+
+        respond(200, [
+            'message' => 'Поставщик обновлён.',
+            'supplier' => [
+                'id' => $supplierId,
+                'name' => $values['name'],
+                'contact_name' => $values['contact_name'],
+                'phone' => $values['phone'],
+                'email' => $values['email'],
+            ],
+        ]);
+    } catch (PDOException $exception) {
+        if ((int) ($exception->errorInfo[1] ?? 0) === 1062) {
+            respond(409, [
+                'error' => 'Поставщик с таким названием уже существует.',
+            ]);
+        }
+
+        respond(500, [
+            'error' => 'Не удалось сохранить поставщика.',
+        ]);
+    }
+}
+
+$isProductCreate = $method === 'POST' && $path === '/api/products';
+
+$isProductUpdate = $method === 'PUT' && preg_match(
+    '#^/api/products/([1-9][0-9]*)$#',
+    $path,
+    $productMatches
+);
+
+if ($isProductCreate || $isProductUpdate) {
+    try {
+        $pdo = connectDatabase();
+        $user = currentUser($pdo);
+
+        if ($user['role'] !== 'admin') {
+            respond(403, [
+                'error' => 'Изменять товары может только администратор.',
+            ]);
+        }
+
+        $data = readJson();
+
+        $limits = [
+            'sku' => 50,
+            'barcode' => 50,
+            'name' => 150,
+            'unit' => 30,
+        ];
+
+        $values = [];
+
+        foreach ($limits as $field => $maxLength) {
+            $value = $data[$field] ?? null;
+
+            if (!is_string($value)) {
+                respond(422, [
+                    'error' => "Поле {$field} должно быть строкой.",
+                ]);
+            }
+
+            $value = trim($value);
+
+            if ($value === '' || strlen($value) > $maxLength) {
+                respond(422, [
+                    'error' => "Проверьте поле {$field}.",
+                ]);
+            }
+
+            $values[$field] = $value;
+        }
+
+        $minQuantity = $data['min_quantity'] ?? null;
+
+        if (
+            !is_int($minQuantity) ||
+            $minQuantity < 0 ||
+            $minQuantity > 2147483647
+        ) {
+            respond(422, [
+                'error' => 'Минимальный остаток должен быть целым неотрицательным числом.',
+            ]);
+        }
+
+
+        $supplierId = $data['supplier_id'] ?? null;
+
+        if (
+            $supplierId !== null &&
+            (
+                !is_int($supplierId) ||
+                $supplierId < 1 ||
+                $supplierId > 2147483647
+            )
+        ) {
+            respond(422, [
+                'error' => 'Укажите корректный ID поставщика или null.',
+            ]);
+        }
+
+        if ($isProductCreate) {
+            $pdo->beginTransaction();
+
+            $query = $pdo->prepare(
+                'INSERT INTO products
+                    (supplier_id, sku, barcode, name, unit, min_quantity)
+                 VALUES (?, ?, ?, ?, ?, ?)'
+            );
+
+            $query->execute([
+                $supplierId,
+                $values['sku'],
+                $values['barcode'],
+                $values['name'],
+                $values['unit'],
+                $minQuantity,
+            ]);
+
+            $productId = (int) $pdo->lastInsertId();
+
+            $balancesQuery = $pdo->prepare(
+                'INSERT INTO stock_balances
+                    (warehouse_id, product_id, quantity)
+                 SELECT id, ?, 0
+                 FROM warehouses'
+            );
+
+            $balancesQuery->execute([$productId]);
+
+            $pdo->commit();
+
+            respond(201, [
+                'message' => 'Товар добавлен.',
+                'product' => [
+                    'id' => $productId,
+                    'sku' => $values['sku'],
+                    'barcode' => $values['barcode'],
+                    'name' => $values['name'],
+                    'unit' => $values['unit'],
+                    'min_quantity' => $minQuantity,
+                    'supplier_id' => $supplierId,
+                ],
+            ]);
+        }
+
+        $productId = (int) $productMatches[1];
+
+        $checkQuery = $pdo->prepare(
+            'SELECT id FROM products WHERE id = ?'
+        );
+        $checkQuery->execute([$productId]);
+
+        if ($checkQuery->fetchColumn() === false) {
+            respond(404, [
+                'error' => 'Товар не найден.',
+            ]);
+        }
+
+        $query = $pdo->prepare(
+            'UPDATE products
+             SET supplier_id = ?, sku = ?, barcode = ?,
+                 name = ?, unit = ?, min_quantity = ?
+             WHERE id = ?'
+        );
+
+        $query->execute([
+            $supplierId,
+            $values['sku'],
+            $values['barcode'],
+            $values['name'],
+            $values['unit'],
+            $minQuantity,
+            $productId,
+        ]);
+
+        respond(200, [
+            'message' => 'Товар обновлён.',
+            'product' => [
+                'id' => $productId,
+                'sku' => $values['sku'],
+                'barcode' => $values['barcode'],
+                'name' => $values['name'],
+                'unit' => $values['unit'],
+                'min_quantity' => $minQuantity,
+                'supplier_id' => $supplierId,
+            ],
+        ]);
+    } catch (PDOException $exception) {
+        if (isset($pdo) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        $databaseError = (int) ($exception->errorInfo[1] ?? 0);
+
+        if ($databaseError === 1062) {
+            respond(409, [
+                'error' => 'Товар с таким артикулом или штрихкодом уже существует.',
+            ]);
+        }
+
+        if ($databaseError === 1452) {
+            respond(422, [
+                'error' => 'Указанный поставщик не найден.',
+            ]);
+        }
+
+        respond(500, [
+            'error' => 'Не удалось сохранить товар.',
+        ]);
+    }
+}
+
 respond(404, [
     'error' => 'Адрес или метод запроса не найден.',
 ]);
