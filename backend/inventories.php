@@ -244,3 +244,96 @@ if ($method === 'POST' && $path === '/api/inventories') {
         ]);
     }
 }
+
+$isInventoryRead = $method === 'GET' && preg_match(
+    '#^/api/inventories/([1-9][0-9]*)$#',
+    $path,
+    $inventoryMatches
+);
+
+if ($isInventoryRead) {
+    try {
+        $pdo = connectDatabase();
+        $user = currentUser($pdo);
+        $inventoryId = (int) $inventoryMatches[1];
+
+        if ($user['role'] === 'admin') {
+            $query = $pdo->prepare(
+                'SELECT id, warehouse_id, created_by,
+                        status, created_at, confirmed_at
+                 FROM inventories
+                 WHERE id = ?'
+            );
+            $query->execute([$inventoryId]);
+        } elseif ($user['role'] === 'storekeeper') {
+
+            $query = $pdo->prepare(
+                'SELECT inventories.id, inventories.warehouse_id,
+                        inventories.created_by, inventories.status,
+                        inventories.created_at, inventories.confirmed_at
+                 FROM inventories
+                 JOIN user_warehouses
+                     ON user_warehouses.warehouse_id =
+                        inventories.warehouse_id
+                 WHERE inventories.id = ?
+                   AND user_warehouses.user_id = ?'
+            );
+            $query->execute([
+                $inventoryId,
+                (int) $user['id'],
+            ]);
+        } else {
+            respond(403, [
+                'error' => 'Недостаточно прав.',
+            ]);
+        }
+
+        $inventory = $query->fetch();
+
+        if (!$inventory) {
+            if ($user['role'] === 'storekeeper') {
+                respond(403, [
+                    'error' => 'Нет доступа к инвентаризации.',
+                ]);
+            }
+
+            respond(404, [
+                'error' => 'Инвентаризация не найдена.',
+            ]);
+        }
+
+        $itemsQuery = $pdo->prepare(
+            'SELECT inventory_items.product_id,
+                    products.sku,
+                    products.name AS product_name,
+                    products.unit,
+                    inventory_items.book_quantity,
+                    inventory_items.actual_quantity
+             FROM inventory_items
+             JOIN products
+                 ON products.id = inventory_items.product_id
+             WHERE inventory_items.inventory_id = ?
+             ORDER BY inventory_items.product_id'
+        );
+
+        $itemsQuery->execute([$inventoryId]);
+        $items = $itemsQuery->fetchAll();
+
+        foreach ($items as &$item) {
+            $item['book_quantity'] = (int) $item['book_quantity'];
+            $item['actual_quantity'] = (int) $item['actual_quantity'];
+            $item['difference'] =
+                $item['actual_quantity'] - $item['book_quantity'];
+        }
+        unset($item);
+
+        respond(200, [
+            'inventory' => $inventory,
+            'items' => $items,
+        ]);
+    } catch (PDOException $exception) {
+        respond(500, [
+            'error' => 'Не удалось получить инвентаризацию.',
+        ]);
+    }
+}
