@@ -907,6 +907,8 @@ if ($isProductCreate || $isProductUpdate) {
     }
 }
 
+require_once __DIR__ . '/operations.php';
+
 respond(404, [
     'error' => 'Адрес или метод запроса не найден.',
 ]);
