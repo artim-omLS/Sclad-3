@@ -315,11 +315,11 @@ if ($method === 'POST' && $path === '/api/operations') {
             ];
         }
 
-        $operationQuery = $pdo->prepare(
+              $operationQuery = $pdo->prepare(
             "INSERT INTO operations
                 (operation_type, status, warehouse_from_id,
                  warehouse_to_id, created_by, posted_at)
-             VALUES (?, 'posted', ?, ?, ?, NOW())"
+             VALUES (?, 'draft', ?, ?, ?, NULL)"
         );
 
         $operationQuery->execute([
@@ -371,6 +371,13 @@ if ($method === 'POST' && $path === '/api/operations') {
                 ]);
             }
         }
+
+               $postOperation = $pdo->prepare(
+            "UPDATE operations
+             SET status = 'posted', posted_at = NOW()
+             WHERE id = ? AND status = 'draft'"
+        );
+        $postOperation->execute([$operationId]);
 
         $pdo->commit();
 

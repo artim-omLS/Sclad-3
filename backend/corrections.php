@@ -294,12 +294,12 @@ if ($isCorrectionRequest) {
             ];
         }
 
-        $insertOperation = $pdo->prepare(
+              $insertOperation = $pdo->prepare(
             "INSERT INTO operations
                 (operation_type, status, warehouse_from_id,
                  warehouse_to_id, created_by, correction_of_id,
                  comment, posted_at)
-             VALUES ('adjustment', 'posted', ?, ?, ?, ?, ?, NOW())"
+             VALUES ('adjustment', 'draft', ?, ?, ?, ?, ?, NULL)"
         );
 
         $insertOperation->execute([
@@ -353,6 +353,13 @@ if ($isCorrectionRequest) {
                 ]);
             }
         }
+
+               $postCorrection = $pdo->prepare(
+            "UPDATE operations
+             SET status = 'posted', posted_at = NOW()
+             WHERE id = ? AND status = 'draft'"
+        );
+        $postCorrection->execute([$correctionId]);
 
         $pdo->commit();
 

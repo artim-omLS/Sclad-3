@@ -137,9 +137,15 @@ if ($path === '/api/register' && $method === 'POST') {
         ]);
     }
 
-    if (strlen($password) < 8 || strlen($password) > 128) {
+     if (strlen($password) < 8 || strlen($password) > 72) {
         respond(400, [
-            'error' => 'Пароль должен содержать от 8 до 128 байт.',
+            'error' => 'Пароль должен содержать от 8 до 72 байт.',
+        ]);
+    }
+
+    if (str_contains($password, "\0")) {
+        respond(400, [
+            'error' => 'Пароль содержит недопустимый символ.',
         ]);
     }
 
@@ -158,7 +164,7 @@ if ($path === '/api/register' && $method === 'POST') {
             ]);
         }
 
-        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+            $passwordHash = password_hash($password, PASSWORD_BCRYPT);
 
         $query = $pdo->prepare(
             'INSERT INTO users (role_id, full_name, email, password_hash)
