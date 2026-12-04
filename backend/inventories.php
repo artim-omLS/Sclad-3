@@ -1,0 +1,246 @@
+<?php
+
+declare(strict_types=1);
+
+if ($method === 'POST' && $path === '/api/inventories') {
+    try {
+        $pdo = connectDatabase();
+        $sessionUser = currentUser($pdo);
+        $userId = (int) $sessionUser['id'];
+
+        session_write_close();
+
+        $data = readJson();
+
+        $warehouseId = $data['warehouse_id'] ?? null;
+        $items = $data['items'] ?? null;
+
+        if (
+            !is_int($warehouseId) ||
+            $warehouseId < 1 ||
+            $warehouseId > 2147483647
+        ) {
+            respond(422, [
+                'error' => 'Укажите корректный ID склада.',
+            ]);
+        }
+
+        if (
+            !is_array($items) ||
+            !array_is_list($items) ||
+            count($items) < 1 ||
+            count($items) > 50
+        ) {
+            respond(422, [
+                'error' => 'Укажите от 1 до 50 позиций.',
+            ]);
+        }
+
+        $checkedItems = [];
+        $seenProducts = [];
+
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                respond(422, [
+                    'error' => 'Некорректная позиция.',
+                ]);
+            }
+
+            $productId = $item['product_id'] ?? null;
+            $actual = $item['actual_quantity'] ?? null;
+
+            if (
+                !is_int($productId) ||
+                $productId < 1 ||
+                $productId > 2147483647 ||
+                !is_int($actual) ||
+                $actual < 0 ||
+                $actual > 2147483647
+            ) {
+                respond(422, [
+                    'error' => 'Проверьте ID товара и фактический остаток.',
+                ]);
+            }
+
+            if (isset($seenProducts[$productId])) {
+                respond(422, [
+                    'error' => 'Один товар нельзя указать дважды.',
+                ]);
+            }
+
+            $seenProducts[$productId] = true;
+            $checkedItems[] = [
+                'product_id' => $productId,
+                'actual_quantity' => $actual,
+            ];
+        }
+
+        usort(
+            $checkedItems,
+            static fn(array $a, array $b): int =>
+                $a['product_id'] <=> $b['product_id']
+        );
+
+        $pdo->beginTransaction();
+
+        $userQuery = $pdo->prepare(
+            'SELECT users.id, users.is_active, roles.code AS role
+             FROM users
+             JOIN roles ON roles.id = users.role_id
+             WHERE users.id = ?
+             FOR UPDATE'
+        );
+        $userQuery->execute([$userId]);
+        $user = $userQuery->fetch();
+
+        if (!$user || (int) $user['is_active'] !== 1) {
+            throw new OperationRequestError(
+                'Пользователь недоступен.',
+                401
+            );
+        }
+
+        if (!in_array($user['role'], ['admin', 'storekeeper'], true)) {
+            throw new OperationRequestError('Недостаточно прав.', 403);
+        }
+
+        $warehouseQuery = $pdo->prepare(
+            'SELECT id, is_active
+             FROM warehouses
+             WHERE id = ?
+             FOR UPDATE'
+        );
+        $warehouseQuery->execute([$warehouseId]);
+        $warehouse = $warehouseQuery->fetch();
+
+        if (!$warehouse) {
+            throw new OperationRequestError('Склад не найден.', 404);
+        }
+
+        if ((int) $warehouse['is_active'] !== 1) {
+            throw new OperationRequestError('Склад неактивен.', 409);
+        }
+
+        if ($user['role'] === 'storekeeper') {
+            $accessQuery = $pdo->prepare(
+                'SELECT warehouse_id
+                 FROM user_warehouses
+                 WHERE user_id = ? AND warehouse_id = ?
+                 FOR UPDATE'
+            );
+            $accessQuery->execute([$userId, $warehouseId]);
+
+            if (!$accessQuery->fetch()) {
+                throw new OperationRequestError(
+                    'Нет доступа к этому складу.',
+                    403
+                );
+            }
+        }
+
+        $productQuery = $pdo->prepare(
+            'SELECT id, is_active
+             FROM products
+             WHERE id = ?
+             FOR UPDATE'
+        );
+
+        $ensureBalance = $pdo->prepare(
+            'INSERT INTO stock_balances (warehouse_id, product_id, quantity)
+             VALUES (?, ?, 0)
+             ON DUPLICATE KEY UPDATE quantity = quantity'
+        );
+
+        $balanceQuery = $pdo->prepare(
+            'SELECT quantity
+             FROM stock_balances
+             WHERE warehouse_id = ? AND product_id = ?
+             FOR UPDATE'
+        );
+
+        $resultItems = [];
+
+        foreach ($checkedItems as $item) {
+            $productId = $item['product_id'];
+
+            $productQuery->execute([$productId]);
+            $product = $productQuery->fetch();
+
+            if (!$product) {
+                throw new OperationRequestError('Товар не найден.', 404);
+            }
+
+            if ((int) $product['is_active'] !== 1) {
+                throw new OperationRequestError('Товар неактивен.', 409);
+            }
+
+            $ensureBalance->execute([$warehouseId, $productId]);
+            $balanceQuery->execute([$warehouseId, $productId]);
+            $bookQuantity = $balanceQuery->fetchColumn();
+
+            if ($bookQuantity === false) {
+                throw new RuntimeException('Не удалось получить остаток.');
+            }
+
+            $bookQuantity = (int) $bookQuantity;
+            $actualQuantity = $item['actual_quantity'];
+
+            $resultItems[] = [
+                'product_id' => $productId,
+                'book_quantity' => $bookQuantity,
+                'actual_quantity' => $actualQuantity,
+                'difference' => $actualQuantity - $bookQuantity,
+            ];
+        }
+
+        $inventoryQuery = $pdo->prepare(
+            "INSERT INTO inventories
+                (warehouse_id, created_by, status, confirmed_at)
+             VALUES (?, ?, 'confirmed', NOW())"
+        );
+        $inventoryQuery->execute([$warehouseId, $userId]);
+
+        $inventoryId = (int) $pdo->lastInsertId();
+
+        $itemQuery = $pdo->prepare(
+            'INSERT INTO inventory_items
+                (inventory_id, product_id, book_quantity, actual_quantity)
+             VALUES (?, ?, ?, ?)'
+        );
+
+        foreach ($resultItems as $item) {
+            $itemQuery->execute([
+                $inventoryId,
+                $item['product_id'],
+                $item['book_quantity'],
+                $item['actual_quantity'],
+            ]);
+        }
+
+        $pdo->commit();
+
+        respond(201, [
+            'message' => 'Инвентаризация сохранена.',
+            'inventory_id' => $inventoryId,
+            'warehouse_id' => $warehouseId,
+            'status' => 'confirmed',
+            'items' => $resultItems,
+        ]);
+    } catch (OperationRequestError $exception) {
+        if (isset($pdo) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        respond($exception->getCode(), [
+            'error' => $exception->getMessage(),
+        ]);
+    } catch (Throwable $exception) {
+        if (isset($pdo) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        respond(500, [
+            'error' => 'Не удалось сохранить инвентаризацию.',
+        ]);
+    }
+}
