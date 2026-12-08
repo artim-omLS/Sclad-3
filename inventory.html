@@ -23,6 +23,9 @@
 
   <main class="container">
     <h1>Инвентаризация</h1>
+        <p id="inventory-status" class="state-message state-loading" role="status">
+      Загрузка остатков…
+    </p>
 
     <section class="card" aria-label="Данные инвентаризации">
       <p><strong>Номер:</strong> ИНВ-001</p>
@@ -34,10 +37,10 @@
 
     <h2>Ввод фактических остатков</h2>
 
-    <form class="form">
+      <form id="inventory-form" class="form" novalidate>
       <fieldset class="position-group">
         <legend>Кабель USB-C 1м — A-001</legend>
-        <p>По учёту: 6 шт</p>
+            <p>По учёту: <span id="book-cable">—</span> шт</p>
 
         <div class="form-row">
           <label for="actual-cable">Фактически, шт</label>
@@ -53,7 +56,7 @@
 
       <fieldset class="position-group">
         <legend>Мышь беспроводная — A-002</legend>
-        <p>По учёту: 12 шт</p>
+          <p>По учёту: <span id="book-mouse">—</span> шт</p>
 
         <div class="form-row">
           <label for="actual-mouse">Фактически, шт</label>
@@ -69,7 +72,7 @@
 
       <fieldset class="position-group">
         <legend>SSD 500 ГБ — C-101</legend>
-        <p>По учёту: 1 шт</p>
+          <p>По учёту: <span id="book-ssd">—</span> шт</p>
 
         <div class="form-row">
           <label for="actual-ssd">Фактически, шт</label>
@@ -82,17 +85,23 @@
           >
         </div>
       </fieldset>
-
+      <p
+        id="inventory-message"
+        class="state-message"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></p>
       <div class="form-actions">
-        <button type="button" class="btn btn-primary">
-          Подтвердить инвентаризацию
+                <button type="submit" id="check-inventory" class="btn btn-primary" disabled>
+          Проверить инвентаризацию
         </button>
       </div>
     </form>
 
-    <h2>Пример результатов сверки</h2>
+        <h2>Результаты сверки</h2>
 
-    <table class="data-table">
+      <table class="data-table" id="inventory-results" hidden>
       <thead>
         <tr>
           <th>Товар</th>
@@ -139,6 +148,8 @@
     <p>
       Расхождение = фактическое количество − количество по учёту.
     </p>
-  </main>
+   </main>
+
+  <script src="js/inventory.js"></script>
 </body>
 </html>

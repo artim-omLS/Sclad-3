@@ -212,3 +212,21 @@ h2 { margin: 22px 0 10px; }
   padding: 0 6px;
   font-weight: bold;
 }
+
+[hidden] {
+  display: none !important;
+}
+
+.item-preview {
+  margin: 10px 0;
+  color: #0f4f52;
+}
+
+.item-preview.preview-error {
+  color: #c0392b;
+  font-weight: bold;
+}
+.item-preview.preview-warning {
+  color: #a65b00;
+  font-weight: bold;
+}

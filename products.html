@@ -30,17 +30,18 @@
     </p>
 
     <div class="toolbar">
-      <input
+          <input
+        id="product-search"
         type="search"
         placeholder="Поиск по артикулу или штрихкоду…"
-        aria-label="Поиск по товарам"
+        aria-label="Поиск по артикулу или штрихкоду"
       >
       <button type="button" class="btn btn-primary">
         Добавить товар
       </button>
     </div>
 
-    <table class="data-table">
+      <table class="data-table" id="products-table">
       <thead>
         <tr>
           <th>Артикул</th>
@@ -152,7 +153,13 @@
           </td>
         </tr>
       </tbody>
-    </table>
+        </table>
+
+    <p id="products-empty" role="status" hidden>
+      По вашему запросу товары не найдены.
+    </p>
   </main>
+
+  <script src="js/products.js"></script>
 </body>
 </html>

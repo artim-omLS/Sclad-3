@@ -1,0 +1,59 @@
+{
+  "products": [
+    {
+      "id": 1,
+      "sku": "A-001",
+      "barcode": "4600001000011",
+      "name": "Кабель USB-C 1м",
+      "unit": "шт",
+      "min_quantity": 5
+    },
+    {
+      "id": 2,
+      "sku": "A-002",
+      "barcode": "4600001000028",
+      "name": "Мышь беспроводная",
+      "unit": "шт",
+      "min_quantity": 3
+    },
+    {
+      "id": 3,
+      "sku": "C-101",
+      "barcode": "4600001001018",
+      "name": "SSD 500 ГБ",
+      "unit": "шт",
+      "min_quantity": 2
+    }
+  ],
+  "warehouses": [
+    { "id": 1, "name": "Склад А" },
+    { "id": 2, "name": "Склад Б" },
+    { "id": 3, "name": "Склад В" }
+  ],
+  "stocks": {
+    "1": {
+      "warehouse_id": 1,
+      "stock": [
+        { "product_id": 1, "quantity": 6 },
+        { "product_id": 2, "quantity": 12 },
+        { "product_id": 3, "quantity": 1 }
+      ]
+    },
+    "2": {
+      "warehouse_id": 2,
+      "stock": [
+        { "product_id": 1, "quantity": 2 },
+        { "product_id": 2, "quantity": 5 },
+        { "product_id": 3, "quantity": 3 }
+      ]
+    },
+    "3": {
+      "warehouse_id": 3,
+      "stock": [
+        { "product_id": 1, "quantity": 0 },
+        { "product_id": 2, "quantity": 0 },
+        { "product_id": 3, "quantity": 0 }
+      ]
+    }
+  }
+}

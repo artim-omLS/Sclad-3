@@ -9,6 +9,7 @@
 <body>
   <header class="site-header">
     <a href="index.html" class="logo">СкладУчёт</a>
+
     <nav class="main-nav" aria-label="Основная навигация">
       <a href="index.html">Главная</a>
       <a href="products.html">Товары</a>
@@ -25,117 +26,52 @@
     <p><a href="operations.html">← Назад к операциям</a></p>
     <h1>Новая операция</h1>
 
-    <p>
-      Пример формы для поступления, списания и перемещения.
-      Можно заполнить две позиции. Данные пока не сохраняются.
+    <p id="data-status" class="state-message state-loading" role="status">
+      Загрузка товаров и складов…
     </p>
 
-    <form class="form">
+    <form id="operation-form" class="form" novalidate>
       <div class="form-row">
         <label for="operation-type">Тип операции</label>
-        <select id="operation-type" name="operation-type">
+        <select id="operation-type">
           <option value="receipt">Поступление</option>
-          <option value="write-off">Списание</option>
+          <option value="write_off">Списание</option>
           <option value="transfer">Перемещение</option>
         </select>
       </div>
 
-      <div class="form-row">
+            <div class="form-row">
         <label for="operation-date">Дата</label>
-        <input
-          type="date"
-          id="operation-date"
-          name="operation-date"
-          value="2026-11-24"
-        >
+        <input type="date" id="operation-date" name="operation-date">
       </div>
-
-      <div class="form-row">
+      <div class="form-row" id="from-row">
         <label for="warehouse-from">Склад отправления</label>
-        <select id="warehouse-from" name="warehouse-from">
-          <option value="">Не выбран</option>
-          <option value="A">Склад А</option>
-          <option value="B">Склад Б</option>
-          <option value="V">Склад В</option>
+        <select id="warehouse-from">
+          <option value="">Выберите склад</option>
         </select>
       </div>
 
-      <div class="form-row">
+      <div class="form-row" id="to-row">
         <label for="warehouse-to">Склад назначения</label>
-        <select id="warehouse-to" name="warehouse-to">
-          <option value="">Не выбран</option>
-          <option value="A">Склад А</option>
-          <option value="B">Склад Б</option>
-          <option value="V">Склад В</option>
+        <select id="warehouse-to">
+          <option value="">Выберите склад</option>
         </select>
       </div>
-
-      <p>
-        Для поступления выбирают склад назначения, для списания —
-        склад отправления, для перемещения — оба склада.
-      </p>
 
       <h2>Товары в операции</h2>
 
-      <fieldset class="position-group">
-        <legend>Позиция 1</legend>
+      <div id="operation-items"></div>
 
-        <div class="form-row">
-          <label for="product-1">Товар</label>
-          <select id="product-1" name="product-1">
-            <option value="A-001">A-001 — Кабель USB-C 1м</option>
-            <option value="A-002">A-002 — Мышь беспроводная</option>
-            <option value="A-003">A-003 — Клавиатура USB</option>
-            <option value="B-010">B-010 — Бумага А4</option>
-            <option value="B-011">B-011 — Ручка синяя</option>
-            <option value="C-100">C-100 — Картридж TN-1075</option>
-            <option value="C-101">C-101 — SSD 500 ГБ</option>
-            <option value="C-102">C-102 — Монитор 24"</option>
-          </select>
-        </div>
+      <button
+        type="button"
+        id="add-item"
+        class="btn btn-secondary"
+        disabled
+      >
+        Добавить товар
+      </button>
 
-        <div class="form-row">
-          <label for="quantity-1">Количество</label>
-          <input
-            type="number"
-            id="quantity-1"
-            name="quantity-1"
-            min="1"
-            value="10"
-          >
-        </div>
-      </fieldset>
-
-      <fieldset class="position-group">
-        <legend>Позиция 2</legend>
-
-        <div class="form-row">
-          <label for="product-2">Товар</label>
-          <select id="product-2" name="product-2">
-            <option value="A-002">A-002 — Мышь беспроводная</option>
-            <option value="A-001">A-001 — Кабель USB-C 1м</option>
-            <option value="A-003">A-003 — Клавиатура USB</option>
-            <option value="B-010">B-010 — Бумага А4</option>
-            <option value="B-011">B-011 — Ручка синяя</option>
-            <option value="C-100">C-100 — Картридж TN-1075</option>
-            <option value="C-101">C-101 — SSD 500 ГБ</option>
-            <option value="C-102">C-102 — Монитор 24"</option>
-          </select>
-        </div>
-
-        <div class="form-row">
-          <label for="quantity-2">Количество</label>
-          <input
-            type="number"
-            id="quantity-2"
-            name="quantity-2"
-            min="1"
-            value="5"
-          >
-        </div>
-      </fieldset>
-
-      <div class="form-row">
+            <div class="form-row">
         <label for="operation-comment">Комментарий</label>
         <textarea
           id="operation-comment"
@@ -144,14 +80,29 @@
           placeholder="Например, номер накладной или причина списания"
         ></textarea>
       </div>
+      <p
+        id="operation-message"
+        class="state-message"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></p>
 
       <div class="form-actions">
-        <button type="button" class="btn btn-primary">
-          Сохранить операцию
+        <button
+          type="submit"
+          id="check-operation"
+          class="btn btn-primary"
+          disabled
+        >
+          Проверить операцию
         </button>
+
         <a href="operations.html" class="btn btn-secondary">Отмена</a>
       </div>
     </form>
-</main>
+  </main>
+
+  <script src="js/operation-form.js"></script>
 </body>
 </html>

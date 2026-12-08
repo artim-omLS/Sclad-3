@@ -33,9 +33,25 @@
       <a href="operation-form.html" class="btn btn-primary">
         Новая операция
       </a>
+
+      <label for="warehouse-filter">Склад</label>
+      <select id="warehouse-filter">
+        <option value="">Все склады</option>
+        <option value="А">Склад А</option>
+        <option value="Б">Склад Б</option>
+        <option value="В">Склад В</option>
+      </select>
+
+      <label for="type-filter">Тип операции</label>
+      <select id="type-filter">
+        <option value="">Все типы</option>
+        <option value="Поступление">Поступление</option>
+        <option value="Списание">Списание</option>
+        <option value="Перемещение">Перемещение</option>
+      </select>
     </div>
 
-    <table class="data-table">
+      <table class="data-table" id="operations-table">
       <thead>
         <tr>
           <th>Номер</th>
@@ -85,8 +101,14 @@
           <td data-label="Товар">SSD 500 ГБ</td>
           <td data-label="Количество">3</td>
         </tr>
-      </tbody>
-        </table>
+             </tbody>
+    </table>
+
+    <p id="operations-empty" role="status" hidden>
+      Операции по выбранным фильтрам не найдены.
+    </p>
   </main>
+
+  <script src="js/operations.js"></script>
 </body>
 </html>
