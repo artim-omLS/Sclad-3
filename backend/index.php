@@ -481,9 +481,10 @@ if (
 
         if ($path === '/api/products') {
             $query = $pdo->query(
-                'SELECT products.id, products.sku, products.barcode,
+                     'SELECT products.id, products.sku, products.barcode,
                         products.name, products.unit,
                         products.min_quantity, products.is_active,
+                        products.supplier_id,
                         suppliers.name AS supplier_name
                  FROM products
                  LEFT JOIN suppliers
@@ -872,15 +873,20 @@ if ($isProductCreate || $isProductUpdate) {
             ]);
         }
 
-               $query = $pdo->prepare(
+                     $query = $pdo->prepare(
             'UPDATE products
-             SET supplier_id = ?, sku = ?, barcode = ?,
-                 name = ?, unit = ?, min_quantity = ?,
+             SET supplier_id = CASE
+                     WHEN ? = 1 THEN ?
+                     ELSE supplier_id
+                 END,
+                 sku = ?, barcode = ?, name = ?, unit = ?,
+                 min_quantity = ?,
                  is_active = COALESCE(?, is_active)
              WHERE id = ?'
         );
 
-            $query->execute([
+        $query->execute([
+            array_key_exists('supplier_id', $data) ? 1 : 0,
             $supplierId,
             $values['sku'],
             $values['barcode'],
@@ -891,6 +897,14 @@ if ($isProductCreate || $isProductUpdate) {
             $productId,
         ]);
 
+        $updatedQuery = $pdo->prepare(
+            'SELECT supplier_id, is_active
+             FROM products
+             WHERE id = ?'
+        );
+        $updatedQuery->execute([$productId]);
+        $updatedProduct = $updatedQuery->fetch();
+
         respond(200, [
             'message' => 'Товар обновлён.',
             'product' => [
@@ -900,7 +914,10 @@ if ($isProductCreate || $isProductUpdate) {
                 'name' => $values['name'],
                 'unit' => $values['unit'],
                 'min_quantity' => $minQuantity,
-                'supplier_id' => $supplierId,
+                'supplier_id' => $updatedProduct['supplier_id'] === null
+                    ? null
+                    : (int) $updatedProduct['supplier_id'],
+                'is_active' => (int) $updatedProduct['is_active'],
             ],
         ]);
     } catch (PDOException $exception) {
