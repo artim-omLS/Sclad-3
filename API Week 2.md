@@ -699,3 +699,149 @@ curl.exe -i -b cookies.txt -H "Content-Type: application/json" --data-binary "@r
 - Настройки предназначены только для локального учебного запуска.
 - Инвентаризация не меняет остатки автоматически.
 - Страницы сайта пока не подключены к API.
+
+
+## Отключение товаров и удаление поставщиков
+
+Изменять статус товара и удалять поставщиков может только
+администратор. Кладовщик получает код 403.
+
+### Отключение и включение товара
+
+PUT /api/products/{id}
+
+При изменении товара можно передать поле is_active:
+
+- 1 — товар активен;
+- 0 — товар отключён.
+
+Если поле не передано, текущий статус не меняется. Поле должно
+быть числом 0 или 1; другое значение вызывает ошибку 422.
+Остальные поля товара передаются так же, как при обычном PUT.
+
+Пример тела запроса для отключения тестового товара:
+
+```json
+{
+  "sku": "TEST-001",
+  "barcode": "1234567890123",
+  "name": "Test Product",
+  "unit": "pcs",
+  "min_quantity": 3,
+  "supplier_id": null,
+  "is_active": 0
+}
+```
+
+Это пример для отдельного тестового товара. При изменении
+существующего товара нужно передавать его действительные поля:
+PUT изменяет не только статус.
+
+### Архивирование товара
+
+DELETE /api/products/{id}
+
+Товар не удаляется из базы: метод устанавливает is_active = 0.
+Остатки, позиции операций и история движений сохраняются.
+
+Пример ответа, код 200:
+
+```json
+{
+  "message": "Товар отключён. История сохранена.",
+  "product_id": 4,
+  "is_active": 0
+}
+```
+
+Новые складские операции с отключённым товаром запрещены — 409.
+Корректировка старой операции с отключённым товаром также
+недоступна, пока товар не включён обратно через PUT.
+
+### Удаление поставщика
+
+DELETE /api/suppliers/{id}
+
+Если к поставщику не привязаны товары, он удаляется.
+
+Пример ответа, код 200:
+
+```json
+{
+  "message": "Поставщик удалён.",
+  "supplier_id": 4
+}
+```
+
+Если к поставщику привязан товар, возвращается 409.
+Несуществующий товар или поставщик — 404.
+Без входа возвращается 401, без прав администратора — 403.
+
+### Проверочные запросы
+
+Ниже используются переменные PowerShell из тестового сценария:
+
+- $adminSession — сессия администратора;
+- $clerkSession — сессия кладовщика;
+- $productId — ID отдельного тестового товара;
+- $supplierId — ID поставщика, связанного с этим товаром;
+- $receiptId — ID поступления тестового товара;
+- $receiptBody — JSON поступления;
+- $disableBody — полные поля тестового товара с is_active = 0.
+
+Сессии получают через POST /api/login. Для подготовки отдельных
+тестовых записей используются POST /api/suppliers,
+POST /api/products и POST /api/operations, описанные выше.
+Проверки изменяют тестовую базу, поэтому не следует использовать
+для них рабочие товары и поставщиков.
+
+Отказ кладовщику:
+
+```powershell
+Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:8080/api/products/$productId" -WebSession $clerkSession
+Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:8080/api/products/$productId" -ContentType "application/json" -Body $disableBody -WebSession $clerkSession
+Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:8080/api/suppliers/$supplierId" -WebSession $clerkSession
+```
+
+Ожидается 403 для каждого запроса. PowerShell показывает ответы
+с ошибкой красным текстом.
+
+Отключение товара администратором:
+
+```powershell
+Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:8080/api/products/$productId" -ContentType "application/json" -Body $disableBody -WebSession $adminSession
+
+$products = Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/products" -WebSession $adminSession
+$products.products | Where-Object { $_.id -eq $productId } | Select-Object id, sku, is_active
+```
+
+Ожидается успешное изменение и is_active = 0.
+
+Проверка запрета новой операции и сохранности старой истории:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/operations" -ContentType "application/json" -Body $receiptBody -WebSession $adminSession
+
+$report = Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/warehouses/1/movements" -WebSession $adminSession
+$report.movements | Where-Object { $_.operation_id -eq $receiptId } | Select-Object operation_id, product_id, quantity_change
+```
+
+Новая операция должна получить 409, а старое движение —
+остаться в отчёте.
+
+Архивирование товара через DELETE:
+
+```powershell
+Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:8080/api/products/$productId" -WebSession $adminSession
+```
+
+Ожидается 200; товар остаётся в базе с is_active = 0.
+
+Удаление связанного поставщика:
+
+```powershell
+Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:8080/api/suppliers/$supplierId" -WebSession $adminSession
+```
+
+Ожидается 409. Для проверки успешного удаления нужно создать
+другого поставщика без товаров и передать его ID: ожидается 200.

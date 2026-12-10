@@ -800,25 +800,38 @@ if ($isProductCreate || $isProductUpdate) {
                 'error' => 'Укажите корректный ID поставщика или null.',
             ]);
         }
+        $isActive = null;
 
+        if (array_key_exists('is_active', $data)) {
+            if (
+                !is_int($data['is_active']) ||
+                !in_array($data['is_active'], [0, 1], true)
+            ) {
+                respond(422, [
+                    'error' => 'Поле is_active должно быть числом 0 или 1.',
+                ]);
+            }
+
+            $isActive = $data['is_active'];
+        }
         if ($isProductCreate) {
             $pdo->beginTransaction();
 
-            $query = $pdo->prepare(
+                      $query = $pdo->prepare(
                 'INSERT INTO products
-                    (supplier_id, sku, barcode, name, unit, min_quantity)
-                 VALUES (?, ?, ?, ?, ?, ?)'
+                    (supplier_id, sku, barcode, name, unit, min_quantity, is_active)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
             );
 
-            $query->execute([
+                    $query->execute([
                 $supplierId,
                 $values['sku'],
                 $values['barcode'],
                 $values['name'],
                 $values['unit'],
                 $minQuantity,
+                $isActive ?? 1,
             ]);
-
             $productId = (int) $pdo->lastInsertId();
 
             $balancesQuery = $pdo->prepare(
@@ -859,20 +872,22 @@ if ($isProductCreate || $isProductUpdate) {
             ]);
         }
 
-        $query = $pdo->prepare(
+               $query = $pdo->prepare(
             'UPDATE products
              SET supplier_id = ?, sku = ?, barcode = ?,
-                 name = ?, unit = ?, min_quantity = ?
+                 name = ?, unit = ?, min_quantity = ?,
+                 is_active = COALESCE(?, is_active)
              WHERE id = ?'
         );
 
-        $query->execute([
+            $query->execute([
             $supplierId,
             $values['sku'],
             $values['barcode'],
             $values['name'],
             $values['unit'],
             $minQuantity,
+            $isActive,
             $productId,
         ]);
 
@@ -909,6 +924,115 @@ if ($isProductCreate || $isProductUpdate) {
 
         respond(500, [
             'error' => 'Не удалось сохранить товар.',
+        ]);
+    }
+}
+
+$isProductDelete = $method === 'DELETE' && preg_match(
+    '#^/api/products/([1-9][0-9]*)$#',
+    $path,
+    $deleteProductMatches
+);
+
+if ($isProductDelete) {
+    try {
+        $pdo = connectDatabase();
+        $user = currentUser($pdo);
+
+        if ($user['role'] !== 'admin') {
+            respond(403, [
+                'error' => 'Отключать товары может только администратор.',
+            ]);
+        }
+
+        $productId = (int) $deleteProductMatches[1];
+
+        $pdo->beginTransaction();
+
+        $query = $pdo->prepare(
+            'SELECT id
+             FROM products
+             WHERE id = ?
+             FOR UPDATE'
+        );
+        $query->execute([$productId]);
+
+        if (!$query->fetch()) {
+            $pdo->rollBack();
+
+            respond(404, [
+                'error' => 'Товар не найден.',
+            ]);
+        }
+
+        $update = $pdo->prepare(
+            'UPDATE products SET is_active = 0 WHERE id = ?'
+        );
+        $update->execute([$productId]);
+
+        $pdo->commit();
+
+        respond(200, [
+            'message' => 'Товар отключён. История сохранена.',
+            'product_id' => $productId,
+            'is_active' => 0,
+        ]);
+    } catch (Throwable $exception) {
+        if (isset($pdo) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        respond(500, [
+            'error' => 'Не удалось отключить товар.',
+        ]);
+    }
+}
+
+$isSupplierDelete = $method === 'DELETE' && preg_match(
+    '#^/api/suppliers/([1-9][0-9]*)$#',
+    $path,
+    $deleteSupplierMatches
+);
+
+if ($isSupplierDelete) {
+    try {
+        $pdo = connectDatabase();
+        $user = currentUser($pdo);
+
+        if ($user['role'] !== 'admin') {
+            respond(403, [
+                'error' => 'Удалять поставщиков может только администратор.',
+            ]);
+        }
+
+        $supplierId = (int) $deleteSupplierMatches[1];
+
+        $query = $pdo->prepare(
+            'DELETE FROM suppliers WHERE id = ?'
+        );
+        $query->execute([$supplierId]);
+
+        if ($query->rowCount() === 0) {
+            respond(404, [
+                'error' => 'Поставщик не найден.',
+            ]);
+        }
+
+        respond(200, [
+            'message' => 'Поставщик удалён.',
+            'supplier_id' => $supplierId,
+        ]);
+    } catch (PDOException $exception) {
+        $databaseError = (int) ($exception->errorInfo[1] ?? 0);
+
+        if ($databaseError === 1451) {
+            respond(409, [
+                'error' => 'Нельзя удалить поставщика: к нему привязаны товары.',
+            ]);
+        }
+
+        respond(500, [
+            'error' => 'Не удалось удалить поставщика.',
         ]);
     }
 }
