@@ -230,3 +230,6 @@ h2 { margin: 22px 0 10px; }
   color: #a65b00;
   font-weight: bold;
 }
+.form input.item-selected {
+  width: auto;
+}

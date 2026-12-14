@@ -26,8 +26,10 @@
     <h1>Операции</h1>
 
     <p>
-      Здесь отображается история поступлений, списаний и перемещений товаров.
-    </p>
+  Движения загружаются по 100 записей. Фильтр типа применяется
+  к уже загруженным записям. Знак «+» означает увеличение остатка,
+  «−» — уменьшение.
+</p>
 
     <div class="toolbar">
       <a href="operation-form.html" class="btn btn-primary">
@@ -35,77 +37,54 @@
       </a>
 
       <label for="warehouse-filter">Склад</label>
-      <select id="warehouse-filter">
-        <option value="">Все склады</option>
-        <option value="А">Склад А</option>
-        <option value="Б">Склад Б</option>
-        <option value="В">Склад В</option>
+      <select id="warehouse-filter" disabled>
+        <option value="">Загрузка складов...</option>
       </select>
 
       <label for="type-filter">Тип операции</label>
-      <select id="type-filter">
+      <select id="type-filter" disabled>
         <option value="">Все типы</option>
-        <option value="Поступление">Поступление</option>
-        <option value="Списание">Списание</option>
-        <option value="Перемещение">Перемещение</option>
+        <option value="receipt">Поступление</option>
+        <option value="write_off">Списание</option>
+        <option value="transfer">Перемещение</option>
+        <option value="adjustment">Корректировка</option>
       </select>
     </div>
 
-      <table class="data-table" id="operations-table">
+    <p
+      id="operations-status"
+      class="state-message state-loading"
+      role="status"
+      aria-live="polite"
+    >
+      Загружаем данные...
+    </p>
+
+    <table id="operations-table" class="data-table" hidden>
       <thead>
         <tr>
-          <th>Номер</th>
+          <th>Операция</th>
           <th>Дата</th>
           <th>Тип</th>
-          <th>Склад</th>
+          <th>Артикул</th>
           <th>Товар</th>
-          <th>Количество</th>
+          <th>Изменение</th>
+          <th>Ед.</th>
         </tr>
       </thead>
-
-      <tbody>
-        <tr>
-          <td data-label="Номер">
-            <a href="operation-card.html">ОП-001</a>
-          </td>
-          <td data-label="Дата">20.11.2026</td>
-          <td data-label="Тип">Поступление</td>
-          <td data-label="Склад">Склад А</td>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Количество">10</td>
-        </tr>
-
-        <tr>
-          <td data-label="Номер">ОП-002</td>
-          <td data-label="Дата">21.11.2026</td>
-          <td data-label="Тип">Перемещение</td>
-          <td data-label="Склад">А → Б</td>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Количество">4</td>
-        </tr>
-
-        <tr>
-          <td data-label="Номер">ОП-003</td>
-          <td data-label="Дата">22.11.2026</td>
-          <td data-label="Тип">Списание</td>
-          <td data-label="Склад">Склад Б</td>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Количество">2</td>
-        </tr>
-
-        <tr>
-          <td data-label="Номер">ОП-004</td>
-          <td data-label="Дата">23.11.2026</td>
-          <td data-label="Тип">Поступление</td>
-          <td data-label="Склад">Склад А</td>
-          <td data-label="Товар">SSD 500 ГБ</td>
-          <td data-label="Количество">3</td>
-        </tr>
-             </tbody>
+      <tbody></tbody>
     </table>
+    <button
+  id="operations-more"
+  type="button"
+  class="btn btn-secondary"
+  hidden
+>
+  Загрузить ещё
+</button>
 
-    <p id="operations-empty" role="status" hidden>
-      Операции по выбранным фильтрам не найдены.
+    <p>
+      <a href="login.html">Перейти на страницу входа</a>
     </p>
   </main>
 

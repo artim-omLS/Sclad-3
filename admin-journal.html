@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Журнал действий — СкладУчёт</title>
+  <title>Журнал — СкладУчёт</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="site-header">
     <a href="index.html" class="logo">СкладУчёт</a>
+
     <nav class="main-nav" aria-label="Основная навигация">
       <a href="index.html">Главная</a>
       <a href="products.html">Товары</a>
@@ -24,45 +25,48 @@
   <main class="container">
     <p><a href="profile.html">← Назад к профилю</a></p>
 
-    <h1>Журнал действий</h1>
+    <h1>Журнал операций и инвентаризаций</h1>
 
+    <p>
+      Здесь показаны проведённые операции и подтверждённые
+      инвентаризации. Входы и изменения справочников в этот журнал
+      пока не записываются.
+    </p>
 
-    <table class="data-table">
+    <p
+      id="journal-status"
+      class="state-message state-loading"
+      role="status"
+      aria-live="polite"
+    >
+      Загружаем журнал...
+    </p>
+
+    <table id="journal-table" class="data-table" hidden>
       <thead>
         <tr>
-          <th>Дата и время</th>
+          <th>Дата</th>
           <th>Пользователь</th>
           <th>Действие</th>
-          <th>Объект</th>
+          <th>Склад</th>
+          <th>Запись</th>
         </tr>
       </thead>
-      <tbody>
-        <tr>
-          <td data-label="Дата и время">20.11.2026 10:15</td>
-          <td data-label="Пользователь">Иванов И.И.</td>
-          <td data-label="Действие">Поступление товара</td>
-          <td data-label="Объект">
-            <a href="operation-card.html">Операция ОП-001</a>
-          </td>
-        </tr>
-        <tr>
-          <td data-label="Дата и время">21.11.2026 14:30</td>
-          <td data-label="Пользователь">Смирнова А.С.</td>
-          <td data-label="Действие">Перемещение товара</td>
-          <td data-label="Объект">Операция ОП-002</td>
-        </tr>
-        <tr>
-          <td data-label="Дата и время">24.11.2026 16:00</td>
-          <td data-label="Пользователь">Иванов И.И.</td>
-          <td data-label="Действие">Завершение инвентаризации</td>
-          <td data-label="Объект">
-            <a href="inventory.html">Инвентаризация ИНВ-001</a>
-          </td>
-        </tr>
-      </tbody>
+      <tbody></tbody>
     </table>
 
-    <p><a href="admin-users.html">Перейти к пользователям →</a></p>
+    <button
+      id="journal-more"
+      type="button"
+      class="btn btn-secondary"
+      hidden
+    >
+      Загрузить ещё
+    </button>
+
+    <p><a href="login.html">Перейти на страницу входа</a></p>
   </main>
+
+  <script src="js/journal.js"></script>
 </body>
 </html>

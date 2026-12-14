@@ -9,6 +9,7 @@
 <body>
   <header class="site-header">
     <a href="index.html" class="logo">СкладУчёт</a>
+
     <nav class="main-nav" aria-label="Основная навигация">
       <a href="index.html">Главная</a>
       <a href="products.html">Товары</a>
@@ -25,96 +26,101 @@
     <h1>Поставщики</h1>
 
     <div class="toolbar">
-      <a href="#edit" class="btn btn-primary">К форме поставщика</a>
+      <button
+        type="button"
+        id="add-supplier"
+        class="btn btn-primary"
+        hidden
+      >
+        Добавить поставщика
+      </button>
     </div>
 
-    <table class="data-table">
+    <form id="supplier-form" class="form" novalidate hidden>
+      <h2 id="supplier-form-title">Новый поставщик</h2>
+
+      <div class="form-row">
+        <label for="supplier-name">Название</label>
+        <input id="supplier-name" type="text" maxlength="150">
+      </div>
+
+      <div class="form-row">
+        <label for="supplier-contact">Контактное лицо</label>
+        <input id="supplier-contact" type="text" maxlength="150">
+      </div>
+
+      <div class="form-row">
+        <label for="supplier-phone">Телефон</label>
+        <input id="supplier-phone" type="tel" maxlength="40">
+      </div>
+
+      <div class="form-row">
+        <label for="supplier-email">Email</label>
+        <input id="supplier-email" type="email" maxlength="190">
+      </div>
+
+      <p
+        id="supplier-form-message"
+        class="state-message"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></p>
+
+      <div class="form-actions">
+        <button
+          type="submit"
+          id="save-supplier"
+          class="btn btn-primary"
+        >
+          Сохранить
+        </button>
+
+        <button
+          type="button"
+          id="cancel-supplier"
+          class="btn btn-secondary"
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
+
+    <p
+      id="supplier-result"
+      class="state-message"
+      role="status"
+      aria-live="polite"
+      hidden
+    ></p>
+
+    <p
+      id="suppliers-status"
+      class="state-message state-loading"
+      role="status"
+      aria-live="polite"
+    >
+      Загружаем поставщиков...
+    </p>
+
+    <table id="suppliers-table" class="data-table" hidden>
       <thead>
         <tr>
           <th>Поставщик</th>
           <th>Контактное лицо</th>
           <th>Телефон</th>
           <th>Email</th>
-          <th>Товаров</th>
+          <th>Действия</th>
         </tr>
       </thead>
-
-      <tbody>
-        <tr>
-          <td data-label="Поставщик">ООО «ТехноСнаб»</td>
-          <td data-label="Контактное лицо">Петров А.С.</td>
-          <td data-label="Телефон">+7 (900) 111-22-33</td>
-          <td data-label="Email">info@tehnosnab.example</td>
-          <td data-label="Товаров">4</td>
-        </tr>
-
-        <tr>
-          <td data-label="Поставщик">ИП «ОфисМаркет»</td>
-          <td data-label="Контактное лицо">Сидорова М.В.</td>
-          <td data-label="Телефон">+7 (900) 222-33-44</td>
-          <td data-label="Email">zakaz@officemarket.example</td>
-          <td data-label="Товаров">3</td>
-        </tr>
-
-        <tr>
-          <td data-label="Поставщик">ООО «КанцЛогистика»</td>
-          <td data-label="Контактное лицо">Кузнецов Д.П.</td>
-          <td data-label="Телефон">+7 (900) 333-44-55</td>
-          <td data-label="Email">sales@kanclog.example</td>
-          <td data-label="Товаров">1</td>
-        </tr>
-      </tbody>
+      <tbody></tbody>
     </table>
 
-    <h2 id="edit">Пример редактирования поставщика</h2>
-
-
-    <form class="form">
-      <div class="form-row">
-        <label for="supplier-name">Название</label>
-        <input
-          type="text"
-          id="supplier-name"
-          name="supplier-name"
-          value="ООО «ТехноСнаб»"
-        >
-      </div>
-
-      <div class="form-row">
-        <label for="supplier-contact">Контактное лицо</label>
-        <input
-          type="text"
-          id="supplier-contact"
-          name="supplier-contact"
-          value="Петров А.С."
-        >
-      </div>
-
-      <div class="form-row">
-        <label for="supplier-phone">Телефон</label>
-        <input
-          type="tel"
-          id="supplier-phone"
-          name="supplier-phone"
-          value="+7 (900) 111-22-33"
-        >
-      </div>
-
-      <div class="form-row">
-        <label for="supplier-email">Email</label>
-        <input
-          type="email"
-          id="supplier-email"
-          name="supplier-email"
-          value="info@tehnosnab.example"
-        >
-      </div>
-
-      <div class="form-actions">
-        <button type="button" class="btn btn-primary">Сохранить</button>
-        <a href="suppliers.html" class="btn btn-secondary">Отмена</a>
-      </div>
-    </form>
+    <p>
+      <a href="login.html">Перейти на страницу входа</a>
+    </p>
   </main>
+<script src="js/csrf.js"></script>
+  <script src="js/suppliers.js"></script>
 </body>
 </html>

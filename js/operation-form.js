@@ -20,6 +20,7 @@ const MAX_ITEMS = 50;
 
 let testData = null;
 let nextRowId = 1;
+let operationLocked = false;
 
 function getStock(warehouseId, productId) {
   const warehouseStock = testData.stocks[String(warehouseId)];
@@ -32,7 +33,7 @@ function getStock(warehouseId, productId) {
     (stockItem) => Number(stockItem.product_id) === productId
   );
 
-  return item ? Number(item.quantity) : null;
+  return item ? Number(item.quantity) : 0;
 }
 
 function showMessage(message, isError) {
@@ -328,45 +329,125 @@ function validateForm() {
   return "";
 }
 
-async function loadTestData() {
+async function loadApiData() {
   try {
-    const response = await fetch("data/warehouse-test.json");
+    async function getJson(url) {
+      const response = await fetch(url, {
+        credentials: "same-origin",
+        headers: {
+          "Accept": "application/json"
+        },
+        cache: "no-store"
+      });
 
-    if (!response.ok) {
-      throw new Error("Не удалось загрузить данные.");
+      if (response.status === 401) {
+        throw new Error(
+          "Войдите в систему и обновите страницу."
+        );
+      }
+
+      let data;
+
+      try {
+        data = await response.json();
+      } catch (error) {
+        throw new Error(
+          "Сервер вернул некорректный ответ."
+        );
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : "Ошибка сервера."
+        );
+      }
+
+      return data;
     }
 
-    const data = await response.json();
+    const [productData, warehouseData] = await Promise.all([
+      getJson("/api/products"),
+      getJson("/api/warehouses")
+    ]);
 
     if (
-      !Array.isArray(data.products) ||
-      !Array.isArray(data.warehouses) ||
-      !data.stocks
+      !Array.isArray(productData.products) ||
+      !Array.isArray(warehouseData.warehouses)
     ) {
-      throw new Error("Некорректный формат данных.");
+      throw new Error(
+        "Сервер вернул некорректные данные."
+      );
     }
 
-    if (data.products.length === 0 || data.warehouses.length === 0) {
-      dataStatus.textContent = "Список товаров или складов пуст.";
+    const products = productData.products.filter((product) => {
+      return Number(product.is_active) === 1;
+    });
+
+    const warehouses = warehouseData.warehouses.filter((warehouse) => {
+      return Number(warehouse.is_active) === 1;
+    });
+
+    if (products.length === 0 || warehouses.length === 0) {
+      dataStatus.textContent =
+        "Нет активных товаров или доступных активных складов.";
+
       dataStatus.className = "state-message state-empty";
       return;
     }
 
-    testData = data;
+    const stocks = {};
 
-    testData.warehouses.forEach((warehouse) => {
-      fromSelect.add(new Option(warehouse.name, String(warehouse.id)));
-      toSelect.add(new Option(warehouse.name, String(warehouse.id)));
+    await Promise.all(
+      warehouses.map(async (warehouse) => {
+        const id = Number(warehouse.id);
+
+        if (!Number.isSafeInteger(id) || id < 1) {
+          throw new Error("Некорректный ID склада.");
+        }
+
+        const data = await getJson(
+          `/api/warehouses/${id}/stock`
+        );
+
+        if (!Array.isArray(data.stock)) {
+          throw new Error(
+            "Сервер вернул некорректные остатки."
+          );
+        }
+
+        stocks[String(id)] = data;
+      })
+    );
+
+    testData = {
+      products,
+      warehouses,
+      stocks
+    };
+
+    warehouses.forEach((warehouse) => {
+      fromSelect.add(
+        new Option(warehouse.name, String(warehouse.id))
+      );
+
+      toSelect.add(
+        new Option(warehouse.name, String(warehouse.id))
+      );
     });
 
     createItemRow();
 
     checkButton.disabled = false;
     dataStatus.hidden = true;
+
     updateWarehouseFields();
   } catch (error) {
-    dataStatus.textContent =
-      "Не удалось загрузить данные. Проверьте файл и обновите страницу.";
+    dataStatus.textContent = error instanceof TypeError
+      ? "Не удалось связаться с сервером. Проверьте PHP и соединение."
+      : error.message;
+
     dataStatus.className = "state-message state-error";
   }
 }
@@ -388,10 +469,10 @@ form.addEventListener("change", () => {
   updatePreviews();
 });
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  if (!testData) {
+  if (!testData || operationLocked) {
     return;
   }
 
@@ -404,10 +485,122 @@ form.addEventListener("submit", (event) => {
     return;
   }
 
-  showMessage(
-    "Проверка пройдена. Операция не сохранена: работа с тестовыми данными.",
-    false
+  const type = typeSelect.value;
+
+  const fromId = type === "receipt"
+    ? null
+    : Number(fromSelect.value);
+
+  const toId = type === "write_off"
+    ? null
+    : Number(toSelect.value);
+
+  const items = Array.from(
+    itemsContainer.querySelectorAll(".position-group")
+  ).map((row) => ({
+    product_id: Number(
+      row.querySelector(".item-product").value
+    ),
+    quantity: Number(
+      row.querySelector(".item-quantity").value
+    )
+  }));
+
+  const confirmed = window.confirm(
+    "Провести операцию? Остатки в базе изменятся."
   );
+
+  if (!confirmed) {
+    return;
+  }
+
+  operationLocked = true;
+
+  const controls = Array.from(
+    form.querySelectorAll("input, select, button, textarea")
+  );
+
+  const previousDisabled = controls.map((control) => {
+    return control.disabled;
+  });
+
+  controls.forEach((control) => {
+    control.disabled = true;
+  });
+
+  showMessage("Операция отправляется...", false);
+
+  let allowRetry = false;
+
+  try {
+    const response = await fetch("/api/operations", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        operation_type: type,
+        warehouse_from_id: fromId,
+        warehouse_to_id: toId,
+        items
+      })
+    });
+
+    let data;
+
+    try {
+      data = await response.json();
+    } catch (error) {
+      throw new Error("unknown");
+    }
+
+    if (!response.ok) {
+      if (response.status >= 400 && response.status < 500) {
+        allowRetry = true;
+
+        showMessage(
+          typeof data.error === "string"
+            ? data.error
+            : "Операция отклонена.",
+          true
+        );
+      } else {
+        throw new Error("unknown");
+      }
+
+      return;
+    }
+
+    const id = Number(data.operation_id);
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new Error("unknown");
+    }
+
+    showMessage(
+      `Операция №${id} проведена. Чтобы создать новую, обновите страницу.`,
+      false
+    );
+  } catch (error) {
+    const warehouseId = fromId || toId;
+
+    showMessage(
+      "Ответ о результате не получен. Операция могла сохраниться. " +
+      "Не отправляйте её повторно, пока не проверите движения и остатки. " +
+      `История склада: /api/warehouses/${warehouseId}/movements`,
+      true
+    );
+  } finally {
+    if (allowRetry) {
+      operationLocked = false;
+
+      controls.forEach((control, index) => {
+        control.disabled = previousDisabled[index];
+      });
+    }
+  }
 });
 
-loadTestData();
+loadApiData();

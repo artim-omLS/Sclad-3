@@ -24,19 +24,55 @@
   <main class="container">
     <h1>Профиль</h1>
 
-    <section class="card" aria-label="Данные пользователя">
-      <p><strong>Имя:</strong> Иванов Иван Иванович</p>
-      <p><strong>Email:</strong> ivanov@example.com</p>
-      <p><strong>Роль:</strong> Администратор</p>
-      <p><strong>Статус:</strong> Активен</p>
-    </section>
+   <p
+  id="profile-message"
+  class="state-message state-loading"
+  role="status"
+  aria-live="polite"
+>
+  Загружаем профиль...
+</p>
 
-    <h2>Управление</h2>
-    <ul>
-      <li><a href="admin-users.html">Пользователи</a></li>
-      <li><a href="admin-roles.html">Роли пользователей</a></li>
-      <li><a href="admin-journal.html">Журнал действий</a></li>
-    </ul>
+<section
+  id="profile-data"
+  class="card"
+  aria-label="Данные пользователя"
+  hidden
+>
+  <p>
+    <strong>Имя:</strong>
+    <span id="profile-name"></span>
+  </p>
+
+  <p>
+    <strong>Email:</strong>
+    <span id="profile-email"></span>
+  </p>
+
+  <p>
+    <strong>Роль:</strong>
+    <span id="profile-role"></span>
+  </p>
+</section>
+
+<section id="profile-admin" hidden>
+  <h2>Управление</h2>
+
+  <ul>
+    <li><a href="admin-users.html">Пользователи</a></li>
+    <li><a href="admin-roles.html">Роли пользователей</a></li>
+    <li><a href="admin-journal.html">Журнал действий</a></li>
+  </ul>
+</section>
+
+<button
+  type="button"
+  id="logout-button"
+  class="btn btn-secondary"
+  hidden
+>
+  Выйти
+</button>
 
     <h2>Учётная запись</h2>
     <ul>
@@ -44,5 +80,7 @@
       <li><a href="register.html">Страница регистрации</a></li>
     </ul>
   </main>
+  <script src="js/csrf.js"></script>
+  <script src="js/profile.js"></script>
 </body>
 </html>

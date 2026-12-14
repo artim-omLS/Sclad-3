@@ -9,6 +9,7 @@
 <body>
   <header class="site-header">
     <a href="index.html" class="logo">СкладУчёт</a>
+
     <nav class="main-nav" aria-label="Основная навигация">
       <a href="index.html">Главная</a>
       <a href="products.html">Товары</a>
@@ -25,233 +26,153 @@
     <h1>Товары</h1>
 
     <p>
-      Статус в этой таблице показывает общий остаток по всем складам.
-      На отдельном складе остаток может быть ниже минимума.
+      Остаток и сравнение с минимумом показаны по доступным вам
+      складам вместе. На отдельном складе остаток может быть ниже
+      минимума.
     </p>
 
     <div class="toolbar">
-          <input
+      <input
         id="product-search"
         type="search"
         placeholder="Поиск по артикулу или штрихкоду…"
         aria-label="Поиск по артикулу или штрихкоду"
       >
+
       <button
-  type="button"
-  id="show-product-form"
-  class="btn btn-primary"
-  aria-expanded="false"
-  aria-controls="new-product-form"
->
-  Добавить товар
-</button>
+        type="button"
+        id="show-product-form"
+        class="btn btn-primary"
+        aria-expanded="false"
+        aria-controls="new-product-form"
+        hidden
+      >
+        Добавить товар
+      </button>
     </div>
-<form id="new-product-form" class="form" novalidate hidden>
-  <h2>Новый товар</h2>
 
-  <div class="form-row">
-    <label for="new-sku">Артикул</label>
-    <input
-      id="new-sku"
-      name="sku"
-      type="text"
-      maxlength="50"
+    <form id="new-product-form" class="form" novalidate hidden>
+      <h2 id="product-form-title">Новый товар</h2>
+
+      <div class="form-row">
+        <label for="new-sku">Артикул</label>
+        <input id="new-sku" type="text" maxlength="50">
+      </div>
+
+      <div class="form-row">
+        <label for="new-name">Название</label>
+        <input id="new-name" type="text" maxlength="150">
+      </div>
+
+      <div class="form-row">
+        <label for="new-barcode">Штрихкод</label>
+        <input id="new-barcode" type="text" maxlength="50">
+      </div>
+
+      <div class="form-row">
+        <label for="new-unit">Единица измерения</label>
+        <input
+          id="new-unit"
+          type="text"
+          maxlength="30"
+          placeholder="Например, шт"
+        >
+      </div>
+
+      <div class="form-row">
+        <label for="new-minimum">Минимальный остаток</label>
+        <input
+          id="new-minimum"
+          type="number"
+          min="0"
+          max="2147483647"
+          step="1"
+          value="0"
+        >
+      </div>
+<div class="form-row">
+  <label for="product-supplier">Поставщик</label>
+
+  <select id="product-supplier">
+    <option value="">Без поставщика</option>
+  </select>
+</div>
+
+<div class="form-row">
+  <label for="product-active">Статус товара</label>
+
+  <select id="product-active">
+    <option value="1">Активен</option>
+    <option value="0">В архиве</option>
+  </select>
+</div>
+      <p
+        id="product-form-message"
+        class="state-message"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></p>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          Сохранить
+        </button>
+
+        <button
+          type="button"
+          id="cancel-product"
+          class="btn btn-secondary"
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
+
+    <p
+      id="product-result"
+      class="state-message"
+      role="status"
+      aria-live="polite"
+      hidden
+    ></p>
+
+    <p
+      id="products-status"
+      class="state-message state-loading"
+      role="status"
+      aria-live="polite"
     >
-  </div>
+      Загружаем товары...
+    </p>
 
-  <div class="form-row">
-    <label for="new-name">Название</label>
-    <input
-      id="new-name"
-      name="name"
-      type="text"
-      maxlength="150"
-    >
-  </div>
-
-  <div class="form-row">
-    <label for="new-barcode">Штрихкод</label>
-    <input
-      id="new-barcode"
-      name="barcode"
-      type="text"
-      maxlength="50"
-    >
-  </div>
-
-  <div class="form-row">
-    <label for="new-unit">Единица измерения</label>
-    <input
-      id="new-unit"
-      name="unit"
-      type="text"
-      maxlength="20"
-      placeholder="Например, шт"
-    >
-  </div>
-
-  <div class="form-row">
-    <label for="new-minimum">Минимальный остаток</label>
-    <input
-      id="new-minimum"
-      name="minimum"
-      type="number"
-      min="0"
-      max="2147483647"
-      step="1"
-      value="0"
-    >
-  </div>
-
-  <p
-    id="product-form-message"
-    class="state-message"
-    role="status"
-    aria-live="polite"
-    hidden
-  ></p>
-
-  <div class="form-actions">
-    <button type="submit" class="btn btn-primary">
-      Добавить
-    </button>
-
-    <button
-      type="button"
-      id="cancel-product"
-      class="btn btn-secondary"
-    >
-      Отмена
-    </button>
-  </div>
-</form>
-
-<p
-  id="product-result"
-  class="state-message"
-  role="status"
-  aria-live="polite"
-  hidden
-></p>
-      <table class="data-table" id="products-table">
+    <table class="data-table" id="products-table" hidden>
       <thead>
         <tr>
           <th>Артикул</th>
           <th>Товар</th>
           <th>Штрихкод</th>
           <th>Ед.</th>
+          <th>Поставщик</th>
           <th>Минимум</th>
-          <th>Всего</th>
+          <th>Остаток</th>
           <th>Статус</th>
+          <th>Действия</th>
         </tr>
       </thead>
 
-      <tbody>
-        <tr>
-          <td data-label="Артикул">A-001</td>
-          <td data-label="Товар">
-            <a href="product-card.html">Кабель USB-C 1м</a>
-          </td>
-          <td data-label="Штрихкод">4600001000011</td>
-          <td data-label="Ед.">шт</td>
-          <td data-label="Минимум">5</td>
-          <td data-label="Всего">8</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">A-002</td>
-          <td data-label="Товар">Мышь беспроводная</td>
-          <td data-label="Штрихкод">4600001000028</td>
-          <td data-label="Ед.">шт</td>
-          <td data-label="Минимум">3</td>
-          <td data-label="Всего">17</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">A-003</td>
-          <td data-label="Товар">Клавиатура USB</td>
-          <td data-label="Штрихкод">4600001000035</td>
-          <td data-label="Ед.">шт</td>
-          <td data-label="Минимум">2</td>
-          <td data-label="Всего">9</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">B-010</td>
-          <td data-label="Товар">Бумага А4, 500 листов</td>
-          <td data-label="Штрихкод">4600001000103</td>
-          <td data-label="Ед.">упак</td>
-          <td data-label="Минимум">10</td>
-          <td data-label="Всего">33</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">B-011</td>
-          <td data-label="Товар">Ручка синяя</td>
-          <td data-label="Штрихкод">4600001000110</td>
-          <td data-label="Ед.">шт</td>
-          <td data-label="Минимум">20</td>
-          <td data-label="Всего">45</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">C-100</td>
-          <td data-label="Товар">Картридж TN-1075</td>
-          <td data-label="Штрихкод">4600001001001</td>
-          <td data-label="Ед.">шт</td>
-          <td data-label="Минимум">1</td>
-          <td data-label="Всего">4</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">C-101</td>
-          <td data-label="Товар">SSD 500 ГБ</td>
-          <td data-label="Штрихкод">4600001001018</td>
-          <td data-label="Ед.">шт</td>
-          <td data-label="Минимум">2</td>
-          <td data-label="Всего">4</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">C-102</td>
-          <td data-label="Товар">Монитор 24"</td>
-          <td data-label="Штрихкод">4600001001025</td>
-          <td data-label="Ед.">шт</td>
-          <td data-label="Минимум">1</td>
-          <td data-label="Всего">3</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-      </tbody>
-        </table>
+      <tbody></tbody>
+    </table>
 
     <p id="products-empty" role="status" hidden>
       По вашему запросу товары не найдены.
     </p>
-  </main>
 
+    <p>
+      <a href="login.html">Перейти на страницу входа</a>
+    </p>
+  </main>
+<script src="js/csrf.js"></script>
   <script src="js/products.js"></script>
 </body>
 </html>

@@ -30,6 +30,10 @@
       Загрузка товаров и складов…
     </p>
 
+    <p>
+  Дата проведения устанавливается сервером.
+  После отправки операция меняет остатки в базе.
+</p>
     <form id="operation-form" class="form" novalidate>
       <div class="form-row">
         <label for="operation-type">Тип операции</label>
@@ -40,10 +44,7 @@
         </select>
       </div>
 
-            <div class="form-row">
-        <label for="operation-date">Дата</label>
-        <input type="date" id="operation-date" name="operation-date">
-      </div>
+      
       <div class="form-row" id="from-row">
         <label for="warehouse-from">Склад отправления</label>
         <select id="warehouse-from">
@@ -71,15 +72,7 @@
         Добавить товар
       </button>
 
-            <div class="form-row">
-        <label for="operation-comment">Комментарий</label>
-        <textarea
-          id="operation-comment"
-          name="operation-comment"
-          rows="4"
-          placeholder="Например, номер накладной или причина списания"
-        ></textarea>
-      </div>
+    
       <p
         id="operation-message"
         class="state-message"
@@ -95,14 +88,14 @@
           class="btn btn-primary"
           disabled
         >
-          Проверить операцию
+          Провести операцию
         </button>
 
         <a href="operations.html" class="btn btn-secondary">Отмена</a>
       </div>
     </form>
   </main>
-
+<script src="js/csrf.js"></script>
   <script src="js/operation-form.js"></script>
 </body>
 </html>

@@ -9,6 +9,7 @@
 <body>
   <header class="site-header">
     <a href="index.html" class="logo">СкладУчёт</a>
+
     <nav class="main-nav" aria-label="Основная навигация">
       <a href="index.html">Главная</a>
       <a href="products.html">Товары</a>
@@ -23,68 +24,44 @@
 
   <main class="container">
     <h1>Инвентаризация</h1>
-        <p id="inventory-status" class="state-message state-loading" role="status">
-      Загрузка остатков…
+
+    <p>
+      Выберите до 50 товаров и укажите фактическое количество.
+      Инвентаризация сохраняет расхождения, но не изменяет остатки.
     </p>
 
-    <section class="card" aria-label="Данные инвентаризации">
-      <p><strong>Номер:</strong> ИНВ-001</p>
-      <p><strong>Дата:</strong> 24.11.2026</p>
-      <p><strong>Склад:</strong> Склад А</p>
-      <p><strong>Ответственный:</strong> Иванов И.И.</p>
-      <p><strong>Статус:</strong> Пример заполнения</p>
-    </section>
+    <form id="inventory-form" class="form" novalidate>
+      <div class="form-row">
+        <label for="inventory-warehouse">Склад</label>
 
-    <h2>Ввод фактических остатков</h2>
+        <select id="inventory-warehouse" disabled>
+          <option value="">Загружаем склады...</option>
+        </select>
+      </div>
 
-      <form id="inventory-form" class="form" novalidate>
-      <fieldset class="position-group">
-        <legend>Кабель USB-C 1м — A-001</legend>
-            <p>По учёту: <span id="book-cable">—</span> шт</p>
+      <p
+        id="inventory-status"
+        class="state-message state-loading"
+        role="status"
+        aria-live="polite"
+      >
+        Загружаем данные...
+      </p>
 
-        <div class="form-row">
-          <label for="actual-cable">Фактически, шт</label>
-          <input
-            type="number"
-            id="actual-cable"
-            name="actual-cable"
-            min="0"
-            value="6"
-          >
-        </div>
-      </fieldset>
+      <table id="inventory-table" class="data-table" hidden>
+        <thead>
+          <tr>
+            <th>Выбор</th>
+            <th>Артикул</th>
+            <th>Товар</th>
+            <th>Учёт</th>
+            <th>Факт</th>
+            <th>Разница</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
 
-      <fieldset class="position-group">
-        <legend>Мышь беспроводная — A-002</legend>
-          <p>По учёту: <span id="book-mouse">—</span> шт</p>
-
-        <div class="form-row">
-          <label for="actual-mouse">Фактически, шт</label>
-          <input
-            type="number"
-            id="actual-mouse"
-            name="actual-mouse"
-            min="0"
-            value="11"
-          >
-        </div>
-      </fieldset>
-
-      <fieldset class="position-group">
-        <legend>SSD 500 ГБ — C-101</legend>
-          <p>По учёту: <span id="book-ssd">—</span> шт</p>
-
-        <div class="form-row">
-          <label for="actual-ssd">Фактически, шт</label>
-          <input
-            type="number"
-            id="actual-ssd"
-            name="actual-ssd"
-            min="0"
-            value="2"
-          >
-        </div>
-      </fieldset>
       <p
         id="inventory-message"
         class="state-message"
@@ -92,64 +69,46 @@
         aria-live="polite"
         hidden
       ></p>
-      <div class="form-actions">
-                <button type="submit" id="check-inventory" class="btn btn-primary" disabled>
-          Проверить инвентаризацию
-        </button>
-      </div>
+
+      <button
+        id="inventory-submit"
+        type="submit"
+        class="btn btn-primary"
+        disabled
+      >
+        Подтвердить инвентаризацию
+      </button>
     </form>
 
-        <h2>Результаты сверки</h2>
+    <section id="inventory-result" hidden>
+      <h2>Сохранённая инвентаризация</h2>
 
-      <table class="data-table" id="inventory-results" hidden>
-      <thead>
-        <tr>
-          <th>Товар</th>
-          <th>По учёту</th>
-          <th>Фактически</th>
-          <th>Расхождение</th>
-          <th>Результат</th>
-        </tr>
-      </thead>
+      <p id="inventory-result-summary"></p>
 
-      <tbody>
-        <tr>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="По учёту">6</td>
-          <td data-label="Фактически">6</td>
-          <td data-label="Расхождение">0</td>
-          <td data-label="Результат">
-            <span class="badge badge-ok">Совпадает</span>
-          </td>
-        </tr>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Товар</th>
+            <th>Учёт</th>
+            <th>Факт</th>
+            <th>Разница</th>
+          </tr>
+        </thead>
+        <tbody id="inventory-result-body"></tbody>
+      </table>
 
-        <tr>
-          <td data-label="Товар">Мышь беспроводная</td>
-          <td data-label="По учёту">12</td>
-          <td data-label="Фактически">11</td>
-          <td data-label="Расхождение">−1</td>
-          <td data-label="Результат">
-            <span class="badge badge-danger">Недостача</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Товар">SSD 500 ГБ</td>
-          <td data-label="По учёту">1</td>
-          <td data-label="Фактически">2</td>
-          <td data-label="Расхождение">+1</td>
-          <td data-label="Результат">
-            <span class="badge badge-danger">Излишек</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+      <p>
+        <a id="inventory-result-link">
+          Посмотреть данные инвентаризации (JSON)
+        </a>
+      </p>
+    </section>
 
     <p>
-      Расхождение = фактическое количество − количество по учёту.
+      <a href="login.html">Перейти на страницу входа</a>
     </p>
-   </main>
-
+  </main>
+<script src="js/csrf.js"></script>
   <script src="js/inventory.js"></script>
 </body>
 </html>

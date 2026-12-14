@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Операция ОП-001 — Система складского учёта</title>
+  <title>Карточка операции — СкладУчёт</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -25,40 +25,67 @@
   <main class="container">
     <p><a href="operations.html">← Назад к операциям</a></p>
 
-    <h1>Операция ОП-001</h1>
+    <h1>Карточка операции</h1>
 
-    <section class="card" aria-label="Информация об операции">
-      <p><strong>Тип:</strong> Поступление</p>
-      <p><strong>Дата:</strong> 20.11.2026</p>
-      <p><strong>Склад:</strong> Склад А</p>
-      <p><strong>Поставщик:</strong> ООО «ТехноСнаб»</p>
-      <p><strong>Ответственный:</strong> Иванов И.И.</p>
-      <p><strong>Комментарий:</strong> Поставка товара на склад</p>
+    <p
+      id="operation-card-status"
+      class="state-message state-loading"
+      role="status"
+      aria-live="polite"
+    >
+      Загружаем операцию...
+    </p>
+
+    <section
+      id="operation-card-details"
+      class="card"
+      aria-label="Информация об операции"
+      hidden
+    >
+      <p><strong>Номер:</strong> <span id="card-number"></span></p>
+      <p><strong>Тип:</strong> <span id="card-type"></span></p>
+      <p><strong>Дата проведения:</strong> <span id="card-date"></span></p>
+      <p><strong>Склад отправления:</strong> <span id="card-from"></span></p>
+      <p><strong>Склад назначения:</strong> <span id="card-to"></span></p>
+      <p><strong>Ответственный:</strong> <span id="card-user"></span></p>
+      <p><strong>Комментарий:</strong> <span id="card-comment"></span></p>
+      <p>
+        <strong>Коррекция операции №:</strong>
+        <span id="card-correction"></span>
+      </p>
     </section>
 
-    <h2>Товары в операции</h2>
+   <button
+  id="reverse-button"
+  type="button"
+  class="btn btn-secondary"
+  hidden
+>
+  Создать обратную операцию
+</button>
 
-    <table class="data-table">
+<p
+  id="reverse-message"
+  class="state-message"
+  role="status"
+  aria-live="polite"
+  hidden
+></p>
+    <table id="operation-card-table" class="data-table" hidden>
       <thead>
         <tr>
           <th>Артикул</th>
           <th>Товар</th>
           <th>Количество</th>
-          <th>Единица</th>
+          <th>Ед.</th>
         </tr>
       </thead>
-
-      <tbody>
-        <tr>
-          <td data-label="Артикул">A-001</td>
-          <td data-label="Товар">
-            <a href="product-card.html">Кабель USB-C 1м</a>
-          </td>
-          <td data-label="Количество">10</td>
-          <td data-label="Единица">шт</td>
-        </tr>
-      </tbody>
+      <tbody></tbody>
     </table>
+
+    <p><a href="login.html">Перейти на страницу входа</a></p>
   </main>
+<script src="js/csrf.js"></script>
+<script src="js/operation-card.js"></script>
 </body>
 </html>

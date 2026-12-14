@@ -102,6 +102,33 @@ function currentUser(PDO $pdo): array
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+if ($path === '/api/csrf' && $method === 'GET') {
+    if (
+        !isset($_SESSION['csrf_token']) ||
+        !is_string($_SESSION['csrf_token'])
+    ) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+
+    respond(200, [
+        'csrf_token' => $_SESSION['csrf_token'],
+    ]);
+}
+
+if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+    $expected = $_SESSION['csrf_token'] ?? null;
+    $provided = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+
+    if (
+        !is_string($expected) ||
+        !is_string($provided) ||
+        !hash_equals($expected, $provided)
+    ) {
+        respond(403, [
+            'error' => 'Ошибка проверки безопасности. Обновите страницу и повторите действие.',
+        ]);
+    }
+}
 
 if ($path === '/api/health' && $method === 'GET') {
     respond(200, [
@@ -1053,12 +1080,13 @@ if ($isSupplierDelete) {
         ]);
     }
 }
-
+require_once __DIR__ . '/operation-read.php';
+require_once __DIR__ . '/admin-management.php';
 require_once __DIR__ . '/operations.php';
 require_once __DIR__ . '/inventories.php';
 require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/corrections.php';
-
+require_once __DIR__ . '/journal.php';
 respond(404, [
     'error' => 'Адрес или метод запроса не найден.',
 ]);

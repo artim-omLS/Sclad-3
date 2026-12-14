@@ -9,6 +9,7 @@
 <body>
   <header class="site-header">
     <a href="index.html" class="logo">СкладУчёт</a>
+
     <nav class="main-nav" aria-label="Основная навигация">
       <a href="index.html">Главная</a>
       <a href="products.html">Товары</a>
@@ -23,151 +24,71 @@
 
   <main class="container">
     <h1>Отчёты</h1>
-    
-    <form class="form">
+
+    <form id="report-form" class="form">
       <div class="form-row">
         <label for="report-warehouse">Склад</label>
-        <select id="report-warehouse" name="warehouse">
-          <option value="A">Склад А</option>
-          <option value="B">Склад Б</option>
-          <option value="V">Склад В</option>
+
+        <select id="report-warehouse" disabled>
+          <option value="">Загружаем склады...</option>
         </select>
       </div>
 
       <div class="form-row">
-        <label for="report-date">Дата отчёта</label>
-        <input
-          type="date"
-          id="report-date"
-          name="date"
-          value="2026-11-24"
-        >
+        <label for="report-type">Отчёт</label>
+
+        <select id="report-type">
+          <option value="stock">Остатки</option>
+          <option value="low">Ниже минимума</option>
+          <option value="movements">Движения</option>
+        </select>
       </div>
 
       <div class="form-actions">
-        <button type="button" class="btn btn-primary">
+        <button
+          id="report-generate"
+          class="btn btn-primary"
+          type="submit"
+          disabled
+        >
           Сформировать отчёт
         </button>
-        <button type="button" class="btn btn-secondary">
+
+        <button
+          id="report-csv"
+          class="btn btn-secondary"
+          type="button"
+          disabled
+        >
           Скачать CSV
         </button>
       </div>
     </form>
 
-    <h2>Пример остатков на складе А</h2>
+    <p>
+      Отчёт по движениям содержит последние 100 записей выбранного
+      склада. Остатки показываются на момент формирования.
+    </p>
 
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Артикул</th>
-          <th>Товар</th>
-          <th>Остаток</th>
-          <th>Минимум</th>
-          <th>Статус</th>
-        </tr>
-      </thead>
+    <p
+      id="report-status"
+      class="state-message state-loading"
+      role="status"
+      aria-live="polite"
+    >
+      Загружаем склады...
+    </p>
 
-      <tbody>
-        <tr>
-          <td data-label="Артикул">A-001</td>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Остаток">6</td>
-          <td data-label="Минимум">5</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">A-002</td>
-          <td data-label="Товар">Мышь беспроводная</td>
-          <td data-label="Остаток">12</td>
-          <td data-label="Минимум">3</td>
-          <td data-label="Статус">
-            <span class="badge badge-ok">В норме</span>
-          </td>
-        </tr>
-
-        <tr>
-          <td data-label="Артикул">C-101</td>
-          <td data-label="Товар">SSD 500 ГБ</td>
-          <td data-label="Остаток">1</td>
-          <td data-label="Минимум">2</td>
-          <td data-label="Статус">
-            <span class="badge badge-danger">Ниже минимума</span>
-          </td>
-        </tr>
-      </tbody>
+    <table id="report-table" class="data-table" hidden>
+      <thead></thead>
+      <tbody></tbody>
     </table>
 
-    <h2>Пример движений товаров</h2>
-
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Дата</th>
-          <th>Операция</th>
-          <th>Товар</th>
-          <th>Склад</th>
-          <th>Количество</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        <tr>
-          <td data-label="Дата">20.11.2026</td>
-          <td data-label="Операция">Поступление</td>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Склад">Склад А</td>
-          <td data-label="Количество">10</td>
-        </tr>
-
-        <tr>
-          <td data-label="Дата">21.11.2026</td>
-          <td data-label="Операция">Перемещение</td>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Склад">А → Б</td>
-          <td data-label="Количество">4</td>
-        </tr>
-
-        <tr>
-          <td data-label="Дата">22.11.2026</td>
-          <td data-label="Операция">Списание</td>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Склад">Склад Б</td>
-          <td data-label="Количество">2</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <h2>Пример товаров ниже минимума</h2>
-
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Товар</th>
-          <th>Склад</th>
-          <th>Остаток</th>
-          <th>Минимум</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        <tr>
-          <td data-label="Товар">Кабель USB-C 1м</td>
-          <td data-label="Склад">Склад Б</td>
-          <td data-label="Остаток">2</td>
-          <td data-label="Минимум">5</td>
-        </tr>
-
-        <tr>
-          <td data-label="Товар">SSD 500 ГБ</td>
-          <td data-label="Склад">Склад А</td>
-          <td data-label="Остаток">1</td>
-          <td data-label="Минимум">2</td>
-        </tr>
-      </tbody>
-    </table>
+    <p>
+      <a href="login.html">Перейти на страницу входа</a>
+    </p>
   </main>
+
+  <script src="js/reports.js"></script>
 </body>
 </html>
