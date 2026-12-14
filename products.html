@@ -36,11 +36,103 @@
         placeholder="Поиск по артикулу или штрихкоду…"
         aria-label="Поиск по артикулу или штрихкоду"
       >
-      <button type="button" class="btn btn-primary">
-        Добавить товар
-      </button>
+      <button
+  type="button"
+  id="show-product-form"
+  class="btn btn-primary"
+  aria-expanded="false"
+  aria-controls="new-product-form"
+>
+  Добавить товар
+</button>
     </div>
+<form id="new-product-form" class="form" novalidate hidden>
+  <h2>Новый товар</h2>
 
+  <div class="form-row">
+    <label for="new-sku">Артикул</label>
+    <input
+      id="new-sku"
+      name="sku"
+      type="text"
+      maxlength="50"
+    >
+  </div>
+
+  <div class="form-row">
+    <label for="new-name">Название</label>
+    <input
+      id="new-name"
+      name="name"
+      type="text"
+      maxlength="150"
+    >
+  </div>
+
+  <div class="form-row">
+    <label for="new-barcode">Штрихкод</label>
+    <input
+      id="new-barcode"
+      name="barcode"
+      type="text"
+      maxlength="50"
+    >
+  </div>
+
+  <div class="form-row">
+    <label for="new-unit">Единица измерения</label>
+    <input
+      id="new-unit"
+      name="unit"
+      type="text"
+      maxlength="20"
+      placeholder="Например, шт"
+    >
+  </div>
+
+  <div class="form-row">
+    <label for="new-minimum">Минимальный остаток</label>
+    <input
+      id="new-minimum"
+      name="minimum"
+      type="number"
+      min="0"
+      max="2147483647"
+      step="1"
+      value="0"
+    >
+  </div>
+
+  <p
+    id="product-form-message"
+    class="state-message"
+    role="status"
+    aria-live="polite"
+    hidden
+  ></p>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">
+      Добавить
+    </button>
+
+    <button
+      type="button"
+      id="cancel-product"
+      class="btn btn-secondary"
+    >
+      Отмена
+    </button>
+  </div>
+</form>
+
+<p
+  id="product-result"
+  class="state-message"
+  role="status"
+  aria-live="polite"
+  hidden
+></p>
       <table class="data-table" id="products-table">
       <thead>
         <tr>
