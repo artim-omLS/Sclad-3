@@ -13,8 +13,15 @@ if ($isCorrectionRequest) {
         $pdo = connectDatabase();
         $sessionUser = currentUser($pdo);
         $userId = (int) $sessionUser['id'];
-
         session_write_close();
+
+        $reverseBody = file_get_contents('php://input');
+
+        if ($reverseBody === false || trim($reverseBody) !== '') {
+            respond(422, [
+                'error' => 'У отмены нет параметров: отправьте пустое тело запроса.',
+            ]);
+        }
 
         $originalId = (int) $correctionMatches[1];
 
@@ -24,7 +31,94 @@ if ($isCorrectionRequest) {
             ]);
         }
 
+        $requestKey = $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '';
+
+        if (
+            !is_string($requestKey) ||
+            !preg_match('/\A[0-9a-f]{32}\z/D', $requestKey)
+        ) {
+            respond(400, [
+                'error' => 'Укажите корректный Idempotency-Key.',
+            ]);
+        }
+
+        $requestHash = hash(
+            'sha256',
+            'warehouse-reverse-v1:' . $originalId
+        );
+
+        $reserve = $pdo->prepare(
+            'INSERT INTO operation_requests
+                (request_key, user_id, request_hash)
+             VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE request_key = request_key'
+        );
+
+        $reserve->execute([
+            $requestKey,
+            $userId,
+            $requestHash,
+        ]);
+
         $pdo->beginTransaction();
+
+        $requestQuery = $pdo->prepare(
+            'SELECT user_id, request_hash, operation_id,
+                    response_status, response_json
+             FROM operation_requests
+             WHERE request_key = ?
+             FOR UPDATE'
+        );
+
+        $requestQuery->execute([$requestKey]);
+        $storedRequest = $requestQuery->fetch();
+
+        if (
+            !$storedRequest ||
+            (int) $storedRequest['user_id'] !== $userId ||
+            !hash_equals(
+                (string) $storedRequest['request_hash'],
+                $requestHash
+            )
+        ) {
+            throw new OperationRequestError(
+                'Ключ уже использован для другого запроса.',
+                409
+            );
+        }
+
+        $saveResponse = static function (
+            int $id,
+            int $status,
+            array $data
+        ) use ($pdo, $requestKey): void {
+            $save = $pdo->prepare(
+                'UPDATE operation_requests
+                 SET operation_id = ?,
+                     response_status = ?,
+                     response_json = ?,
+                     completed_at = NOW()
+                 WHERE request_key = ?'
+            );
+
+            $save->execute([
+                $id,
+                $status,
+                json_encode(
+                    $data,
+                    JSON_UNESCAPED_UNICODE |
+                    JSON_UNESCAPED_SLASHES |
+                    JSON_THROW_ON_ERROR
+                ),
+                $requestKey,
+            ]);
+
+            if ($save->rowCount() !== 1) {
+                throw new RuntimeException(
+                    'Не удалось сохранить результат запроса.'
+                );
+            }
+        };
 
         $userQuery = $pdo->prepare(
             'SELECT users.id, users.is_active, roles.code AS role
@@ -47,6 +141,42 @@ if ($isCorrectionRequest) {
             throw new OperationRequestError(
                 'Корректировку может выполнять только администратор.',
                 403
+            );
+        }
+        if ($storedRequest['response_status'] !== null) {
+            $responseStatus = (int) $storedRequest['response_status'];
+
+            $result = json_decode(
+                (string) $storedRequest['response_json'],
+                true,
+                512,
+                JSON_THROW_ON_ERROR
+            );
+
+            if (
+                !in_array($responseStatus, [200, 201], true) ||
+                !is_array($result) ||
+                (int) ($result['correction_id'] ?? 0) !==
+                    (int) $storedRequest['operation_id'] ||
+                (int) $storedRequest['operation_id'] < 1 ||
+                (int) ($result['correction_of_id'] ?? 0) !==
+                    $originalId
+            ) {
+                throw new RuntimeException(
+                    'Сохранённый результат запроса повреждён.'
+                );
+            }
+
+            $pdo->commit();
+            respond($responseStatus, $result);
+        }
+
+        if (
+            $storedRequest['operation_id'] !== null ||
+            $storedRequest['response_json'] !== null
+        ) {
+            throw new RuntimeException(
+                'Некорректное состояние запроса.'
             );
         }
 
@@ -80,19 +210,38 @@ if ($isCorrectionRequest) {
             );
         }
 
-        $existingQuery = $pdo->prepare(
-            'SELECT id
+          $existingQuery = $pdo->prepare(
+            'SELECT id, operation_type, status
              FROM operations
              WHERE correction_of_id = ?
              FOR UPDATE'
         );
         $existingQuery->execute([$originalId]);
 
-        if ($existingQuery->fetch()) {
-            throw new OperationRequestError(
-                'Эта операция уже была отменена.',
-                409
-            );
+        $existing = $existingQuery->fetch();
+
+        if ($existing) {
+            if (
+                $existing['operation_type'] !== 'adjustment' ||
+                $existing['status'] !== 'posted'
+            ) {
+                throw new OperationRequestError(
+                    'Найдена незавершённая или некорректная корректировка.',
+                    409
+                );
+            }
+
+                    $result = [
+                'message' => 'Операция уже отменена.',
+                'correction_id' => (int) $existing['id'],
+                'correction_of_id' => $originalId,
+                'already_exists' => true,
+            ];
+
+            $saveResponse((int) $existing['id'], 200, $result);
+            $pdo->commit();
+
+            respond(200, $result);
         }
 
         $fromId = $original['warehouse_from_id'] === null
@@ -361,13 +510,16 @@ if ($isCorrectionRequest) {
         );
         $postCorrection->execute([$correctionId]);
 
-        $pdo->commit();
-
-        respond(201, [
+               $result = [
             'message' => 'Корректировка проведена.',
             'correction_id' => $correctionId,
             'correction_of_id' => $originalId,
-        ]);
+        ];
+
+        $saveResponse($correctionId, 201, $result);
+        $pdo->commit();
+
+        respond(201, $result);
     } catch (OperationRequestError $exception) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();

@@ -50,10 +50,10 @@ if ($method === 'GET' && $path === '/api/admin/journal') {
                      i.confirmed_at AS event_time,
                      NULL AS operation_type,
                      u.full_name AS user_name,
-                     w.name AS warehouse_name
+                                         s.warehouse_name
                  FROM inventories i
                  JOIN users u ON u.id = i.created_by
-                 JOIN warehouses w ON w.id = i.warehouse_id
+                 JOIN inventory_snapshots s ON s.inventory_id = i.id
                  WHERE i.status = 'confirmed'
              ) AS journal_rows
              ORDER BY event_time DESC, event_kind DESC, event_id DESC

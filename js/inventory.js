@@ -12,6 +12,47 @@ const submit = document.getElementById("inventory-submit");
 const result = document.getElementById("inventory-result");
 const resultBody = document.getElementById("inventory-result-body");
 
+const conflictsSection = document.createElement("section");
+conflictsSection.hidden = true;
+
+const conflictsTitle = document.createElement("h2");
+conflictsTitle.textContent = "Остатки изменились";
+
+const conflictsDescription = document.createElement("p");
+conflictsDescription.textContent =
+  "Инвентаризация не сохранена. Значения показаны на момент отправки. " +
+  "Запишите введённые данные, обновите страницу и проверьте остатки заново.";
+
+const conflictsTable = document.createElement("table");
+conflictsTable.className = "data-table";
+
+const conflictsHead = document.createElement("thead");
+const conflictsHeadRow = document.createElement("tr");
+
+[
+  "Товар",
+  "Первоначальный учёт",
+  "Актуальный учёт",
+  "Введено"
+].forEach((label) => {
+  const th = document.createElement("th");
+  th.textContent = label;
+  conflictsHeadRow.append(th);
+});
+
+conflictsHead.append(conflictsHeadRow);
+
+const conflictsBody = document.createElement("tbody");
+conflictsTable.append(conflictsHead, conflictsBody);
+
+conflictsSection.append(
+  conflictsTitle,
+  conflictsDescription,
+  conflictsTable
+);
+
+form.after(conflictsSection);
+
 let products = [];
 let loadNumber = 0;
 let locked = false;
@@ -71,6 +112,59 @@ function td(row, label, value) {
   return cell;
 }
 
+function showConflicts(conflicts) {
+  conflictsBody.replaceChildren();
+
+  conflicts.forEach((conflict) => {
+    const product = products.find((entry) => {
+      return Number(entry.id) === Number(conflict.product_id);
+    });
+
+    const row = document.createElement("tr");
+
+    td(
+      row,
+      "Товар",
+      product
+        ? `${product.sku} — ${product.name}`
+        : `ID ${conflict.product_id}`
+    );
+
+    td(
+      row,
+      "Первоначальный учёт",
+      conflict.initial_quantity
+    );
+
+    td(
+      row,
+      "Актуальный учёт",
+      conflict.current_quantity
+    );
+
+    td(
+      row,
+      "Введено",
+      conflict.actual_quantity
+    );
+
+    conflictsBody.append(row);
+  });
+
+  conflictsSection.hidden = false;
+}
+
+function validVersion(value) {
+  return (
+    typeof value === "string" &&
+    /^(0|[1-9][0-9]{0,19})$/.test(value) &&
+    (
+      value.length < 20 ||
+      value <= "18446744073709551615"
+    )
+  );
+}
+
 function validQuantity(value) {
   return (
     /^\d+$/.test(value) &&
@@ -108,11 +202,12 @@ function updateRow(row) {
     : "item-difference preview-warning";
 }
 
-function addRow(product, quantity) {
+function addRow(product, quantity, version) {
   const row = document.createElement("tr");
 
   row.dataset.productId = String(product.id);
   row.dataset.book = String(quantity);
+  row.dataset.version = version;
 
   const selectCell = document.createElement("td");
   selectCell.dataset.label = "Выбор";
@@ -176,6 +271,7 @@ async function loadStock() {
 
   message.hidden = true;
   result.hidden = true;
+conflictsSection.hidden = true;
 
   show(status, "Загружаем остатки...", "loading");
 
@@ -196,27 +292,39 @@ async function loadStock() {
       );
     }
 
-    const balances = new Map(
-      data.stock.map((entry) => [
-        Number(entry.product_id),
-        Number(entry.quantity)
-      ])
-    );
+        const balances = new Map();
+
+    data.stock.forEach((entry) => {
+      const id = Number(entry.product_id);
+      const quantity = Number(entry.quantity);
+      const version = entry.version;
+
+      if (
+        !Number.isSafeInteger(id) ||
+        id < 1 ||
+        balances.has(id) ||
+        !Number.isSafeInteger(quantity) ||
+        quantity < 0 ||
+        quantity > 2147483647 ||
+        !validVersion(version)
+      ) {
+        throw new ApiError(
+          "Получены некорректные остатки или версии."
+        );
+      }
+
+      balances.set(id, { quantity, version });
+    });
 
     for (const product of products) {
       const productId = Number(product.id);
 
-      const quantity = balances.has(productId)
-        ? balances.get(productId)
-        : 0;
+      const balance = balances.get(productId) || {
+        quantity: 0,
+        version: "0"
+      };
 
-      if (!Number.isSafeInteger(quantity) || quantity < 0) {
-        throw new ApiError(
-          "Получен некорректный остаток."
-        );
-      }
-
-      addRow(product, quantity);
+      addRow(product, balance.quantity, balance.version);
     }
 
     if (!products.length) {
@@ -334,8 +442,10 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  const items = rows.map((row) => ({
+    const items = rows.map((row) => ({
     product_id: Number(row.dataset.productId),
+    initial_quantity: Number(row.dataset.book),
+    expected_version: row.dataset.version,
     actual_quantity: Number(
       row.querySelector(".item-actual").value
     )
@@ -363,6 +473,7 @@ form.addEventListener("submit", async (event) => {
     element.disabled = true;
   });
 
+    conflictsSection.hidden = true;
   show(message, "Сохраняем инвентаризацию...", "loading");
 
   let retry = false;
@@ -390,8 +501,16 @@ form.addEventListener("submit", async (event) => {
     }
 
     if (!response.ok) {
-      if (response.status >= 400 && response.status < 500) {
+          if (response.status >= 400 && response.status < 500) {
         retry = true;
+
+        if (
+          response.status === 409 &&
+          Array.isArray(data.conflicts) &&
+          data.conflicts.length
+        ) {
+          showConflicts(data.conflicts);
+        }
 
         show(
           message,

@@ -29,17 +29,15 @@ if ($isOperationRead) {
         $query = $pdo->prepare(
             "SELECT o.id, o.operation_type, o.status,
                     o.warehouse_from_id, o.warehouse_to_id,
-                    wf.name AS warehouse_from_name,
-                    wt.name AS warehouse_to_name,
+                                      snap.warehouse_from_name,
+                    snap.warehouse_to_name,
                     o.created_at, o.posted_at, o.comment,
                     o.correction_of_id,
                     u.full_name AS created_by_name
              FROM operations o
              JOIN users u ON u.id = o.created_by
-             LEFT JOIN warehouses wf
-                 ON wf.id = o.warehouse_from_id
-             LEFT JOIN warehouses wt
-                 ON wt.id = o.warehouse_to_id
+                          JOIN operation_snapshots snap
+                 ON snap.operation_id = o.id
              WHERE o.id = ? AND o.status = 'posted'"
         );
 
@@ -96,14 +94,15 @@ if ($isOperationRead) {
             }
         }
 
-        $items = $pdo->prepare(
-            'SELECT p.id AS product_id,
-                    p.sku,
-                    p.name,
-                    p.unit,
+               $items = $pdo->prepare(
+            'SELECT oi.product_id,
+                    snap.sku,
+                    snap.product_name AS name,
+                    snap.unit,
                     oi.quantity
              FROM operation_items oi
-             JOIN products p ON p.id = oi.product_id
+             JOIN operation_item_snapshots snap
+                 ON snap.operation_item_id = oi.id
              WHERE oi.operation_id = ?
              ORDER BY oi.id'
         );

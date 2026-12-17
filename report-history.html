@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Отчёт на дату — СкладУчёт</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="container">
+  <p><a href="reports.html">← К отчётам</a></p>
+
+  <h1>Остатки на дату</h1>
+
+  <p>
+    Время вводится в часовом поясе сервера базы данных.
+    Значения рассчитаны по проведённым движениям до указанного
+    момента включительно.
+  </p>
+
+  <p>
+    Названия и единицы в этом сводном отчёте — текущие значения
+    справочников. Выводятся только товары со складскими движениями
+    за выбранное время.
+  </p>
+
+  <form id="history-form" class="form">
+    <div class="form-row">
+      <label for="history-at">Дата и время</label>
+      <input
+        id="history-at"
+        type="datetime-local"
+        step="1"
+        required
+      >
+    </div>
+
+    <div class="form-row">
+      <label for="history-warehouse">Склад</label>
+      <select id="history-warehouse" disabled></select>
+    </div>
+
+    <div class="form-row">
+      <label for="history-product">Товар</label>
+      <select id="history-product" disabled></select>
+    </div>
+
+    <div class="form-actions">
+      <button
+        id="history-submit"
+        type="submit"
+        class="btn btn-primary"
+        disabled
+      >
+        Сформировать
+      </button>
+
+      <a
+        id="history-csv"
+        class="btn btn-secondary"
+        hidden
+      >
+        Скачать CSV
+      </a>
+    </div>
+  </form>
+
+  <p
+    id="history-status"
+    class="state-message state-loading"
+    role="status"
+    aria-live="polite"
+  >
+    Загружаем данные...
+  </p>
+
+  <table id="history-table" class="data-table" hidden>
+    <thead>
+      <tr>
+        <th>Склад</th>
+        <th>Артикул</th>
+        <th>Товар</th>
+        <th>Ед.</th>
+        <th>Поступления</th>
+        <th>Списания</th>
+        <th>Перемещено на склад</th>
+        <th>Перемещено со склада</th>
+        <th>Корректировки (+/−)</th>
+        <th>Остаток</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</main>
+
+<script src="js/report-history.js"></script>
+</body>
+</html>

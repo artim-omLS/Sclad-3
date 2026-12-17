@@ -580,6 +580,7 @@ if (
                     products.unit,
                     products.min_quantity,
                     stock_balances.quantity,
+                    CAST(stock_balances.`version` AS CHAR) AS version,
                     CASE
                         WHEN stock_balances.quantity < products.min_quantity
                         THEN 1
@@ -1085,6 +1086,7 @@ require_once __DIR__ . '/admin-management.php';
 require_once __DIR__ . '/operations.php';
 require_once __DIR__ . '/inventories.php';
 require_once __DIR__ . '/reports.php';
+require_once __DIR__ . '/history-report.php';
 require_once __DIR__ . '/corrections.php';
 require_once __DIR__ . '/journal.php';
 respond(404, [

@@ -193,14 +193,50 @@ reverseButton.addEventListener("click", async () => {
   reverseMessage.textContent = "Проводим корректировку...";
   reverseMessage.hidden = false;
 
-  try {
+   try {
+    const meResponse = await fetch("/api/me", {
+      credentials: "same-origin",
+      headers: {
+        "Accept": "application/json"
+      },
+      cache: "no-store"
+    });
+
+    const me = await meResponse.json();
+    const userId = Number(me.user && me.user.id);
+
+    if (
+      !meResponse.ok ||
+      !me.user ||
+      me.user.role !== "admin" ||
+      !Number.isSafeInteger(userId) ||
+      userId < 1 ||
+      !window.crypto ||
+      !crypto.subtle
+    ) {
+      throw new Error("Не удалось подготовить ключ отмены.");
+    }
+
+    const bytes = new TextEncoder().encode(
+      `warehouse-reverse-v1:${userId}:${originalId}`
+    );
+
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+
+    const requestKey = Array.from(
+      new Uint8Array(hash).slice(0, 16)
+    )
+      .map((value) => value.toString(16).padStart(2, "0"))
+      .join("");
+
     const response = await fetch(
       `/api/operations/${originalId}/reverse`,
       {
         method: "POST",
         credentials: "same-origin",
         headers: {
-          "Accept": "application/json"
+          "Accept": "application/json",
+          "Idempotency-Key": requestKey
         }
       }
     );
@@ -244,7 +280,9 @@ reverseButton.addEventListener("click", async () => {
 
     reverseMessage.replaceChildren(
       document.createTextNode(
-        `Корректировка №${id} проведена. `
+               data.already_exists
+          ? `Операция уже отменена корректировкой №${id}. `
+          : `Корректировка №${id} проведена. `
       )
     );
 
@@ -258,7 +296,8 @@ reverseButton.addEventListener("click", async () => {
 
     reverseMessage.textContent =
       "Ответ о результате не получен. Корректировка могла сохраниться. " +
-      "Не отправляйте повторно, пока не проверите историю и остатки.";
+          "Обновите карточку и повторите отмену этой же операции: " +
+      "если она уже проведена, сервер вернёт её номер.";
   }
 });
 loadOperation();

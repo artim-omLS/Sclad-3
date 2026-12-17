@@ -469,6 +469,209 @@ form.addEventListener("change", () => {
   updatePreviews();
 });
 
+const pendingStorageKey = "warehouse.pendingOperation.v1";
+
+const recovery = document.createElement("section");
+recovery.className = "card";
+recovery.hidden = true;
+
+const recoveryMessage = document.createElement("p");
+recoveryMessage.setAttribute("role", "status");
+recoveryMessage.setAttribute("aria-live", "polite");
+
+const retryButton = document.createElement("button");
+retryButton.type = "button";
+retryButton.className = "btn btn-primary";
+retryButton.textContent = "Повторить тот же запрос";
+
+const discardButton = document.createElement("button");
+discardButton.type = "button";
+discardButton.className = "btn btn-secondary";
+discardButton.textContent = "Отказаться от повтора";
+
+recovery.append(
+  recoveryMessage,
+  retryButton,
+  discardButton
+);
+
+form.before(recovery);
+
+function readPending() {
+  const saved = sessionStorage.getItem(pendingStorageKey);
+
+  if (saved === null) {
+    return null;
+  }
+
+  const value = JSON.parse(saved);
+
+  if (
+    !value ||
+    value.version !== 1 ||
+    typeof value.key !== "string" ||
+    !/^[0-9a-f]{32}$/.test(value.key) ||
+    !Number.isSafeInteger(value.userId) ||
+    value.userId < 1 ||
+    !value.payload ||
+    typeof value.payload !== "object" ||
+    Array.isArray(value.payload)
+  ) {
+    throw new Error(
+      "Сохранённый запрос повреждён. Не создавайте новую операцию, пока не проверите историю."
+    );
+  }
+
+  return value;
+}
+
+async function currentUserId() {
+  const response = await fetch("/api/me", {
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      "Accept": "application/json"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      "Войдите в свой аккаунт и повторите попытку."
+    );
+  }
+
+  const data = await response.json();
+  const id = Number(data.user && data.user.id);
+
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new Error(
+      "Не удалось определить пользователя."
+    );
+  }
+
+  return id;
+}
+
+function showRecovery(text) {
+  operationLocked = true;
+  form.hidden = true;
+  dataStatus.hidden = true;
+
+  recovery.hidden = false;
+  recoveryMessage.textContent = text;
+}
+
+async function sendPending() {
+  if (retryButton.disabled) {
+    return;
+  }
+
+  retryButton.disabled = true;
+  discardButton.disabled = true;
+
+  try {
+    const pending = readPending();
+
+    if (!pending) {
+      throw new Error(
+        "Сохранённый запрос не найден."
+      );
+    }
+
+    recoveryMessage.textContent =
+      "Проверяем пользователя и отправляем сохранённый запрос...";
+
+    const currentId = await currentUserId();
+
+    if (currentId !== pending.userId) {
+      throw new Error(
+        "Войдите под тем пользователем, который создавал операцию."
+      );
+    }
+
+    const response = await fetch("/api/operations", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Idempotency-Key": pending.key
+      },
+      body: JSON.stringify(pending.payload)
+    });
+
+    let data;
+
+    try {
+      data = await response.json();
+    } catch (_) {
+      throw new Error(
+        "Не удалось прочитать ответ сервера."
+      );
+    }
+
+    if (response.status !== 201) {
+      throw new Error(
+        typeof data.error === "string"
+          ? data.error
+          : "Не удалось подтвердить результат."
+      );
+    }
+
+    const id = Number(data.operation_id);
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new Error(
+        "Сервер вернул некорректный результат."
+      );
+    }
+
+    sessionStorage.removeItem(pendingStorageKey);
+
+    recoveryMessage.textContent =
+      `Операция №${id} проведена. Чтобы создать новую, обновите страницу.`;
+
+    retryButton.hidden = true;
+    discardButton.hidden = true;
+  } catch (error) {
+    recoveryMessage.textContent =
+      `${
+        error instanceof TypeError
+          ? "Не удалось связаться с сервером."
+          : error.message
+      } ` +
+      "Результат не подтверждён. Не создавайте новую операцию с теми же данными; " +
+      "можно повторить сохранённый запрос или проверить историю.";
+  } finally {
+    retryButton.disabled = false;
+    discardButton.disabled = false;
+  }
+}
+
+retryButton.addEventListener("click", sendPending);
+
+discardButton.addEventListener("click", () => {
+  const confirmed = window.confirm(
+    "Отказаться от повтора? Если операция уже прошла или ещё выполняется, " +
+    "новый запрос может провести её повторно. Сначала проверьте историю " +
+    "и убедитесь, что запросы завершились."
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  try {
+    sessionStorage.removeItem(pendingStorageKey);
+  } catch (_) {
+    recoveryMessage.textContent =
+      "Не удалось удалить сохранённый запрос. Обновите страницу и проверьте историю.";
+    return;
+  }
+
+  window.location.reload();
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
@@ -515,92 +718,80 @@ form.addEventListener("submit", async (event) => {
   }
 
   operationLocked = true;
+  checkButton.disabled = true;
 
-  const controls = Array.from(
-    form.querySelectorAll("input, select, button, textarea")
-  );
-
-  const previousDisabled = controls.map((control) => {
-    return control.disabled;
-  });
-
-  controls.forEach((control) => {
-    control.disabled = true;
-  });
-
-  showMessage("Операция отправляется...", false);
-
-  let allowRetry = false;
+  showMessage("Подготавливаем запрос...", false);
 
   try {
-    const response = await fetch("/api/operations", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-      },
-      body: JSON.stringify({
+    if (readPending()) {
+      throw new Error(
+        "В этой вкладке уже есть незавершённый запрос."
+      );
+    }
+
+    const userId = await currentUserId();
+
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+
+    const key = Array.from(
+      bytes,
+      (value) => value.toString(16).padStart(2, "0")
+    ).join("");
+
+    const pending = {
+      version: 1,
+      key,
+      userId,
+      payload: {
         operation_type: type,
         warehouse_from_id: fromId,
         warehouse_to_id: toId,
         items
-      })
-    });
-
-    let data;
-
-    try {
-      data = await response.json();
-    } catch (error) {
-      throw new Error("unknown");
-    }
-
-    if (!response.ok) {
-      if (response.status >= 400 && response.status < 500) {
-        allowRetry = true;
-
-        showMessage(
-          typeof data.error === "string"
-            ? data.error
-            : "Операция отклонена.",
-          true
-        );
-      } else {
-        throw new Error("unknown");
       }
-
-      return;
-    }
-
-    const id = Number(data.operation_id);
-
-    if (!Number.isSafeInteger(id) || id < 1) {
-      throw new Error("unknown");
-    }
-
-    showMessage(
-      `Операция №${id} проведена. Чтобы создать новую, обновите страницу.`,
-      false
+    };
+    sessionStorage.setItem(
+      pendingStorageKey,
+      JSON.stringify(pending)
     );
   } catch (error) {
-    const warehouseId = fromId || toId;
+    operationLocked = false;
+    checkButton.disabled = false;
 
     showMessage(
-      "Ответ о результате не получен. Операция могла сохраниться. " +
-      "Не отправляйте её повторно, пока не проверите движения и остатки. " +
-      `История склада: /api/warehouses/${warehouseId}/movements`,
+      (
+        error instanceof Error
+          ? error.message
+          : "Ошибка подготовки."
+      ) + " Операция не отправлена.",
       true
     );
-  } finally {
-    if (allowRetry) {
-      operationLocked = false;
 
-      controls.forEach((control, index) => {
-        control.disabled = previousDisabled[index];
-      });
-    }
+    return;
   }
+
+  showRecovery("Отправляем операцию...");
+
+  await sendPending();
 });
 
-loadApiData();
+try {
+  if (readPending()) {
+    showRecovery(
+      "Есть незавершённый запрос. Повтор использует те же данные и ключ " +
+      "и может провести операцию, если она ещё не была проведена."
+    );
+  } else {
+    loadApiData();
+  }
+} catch (error) {
+  showRecovery(
+    error instanceof Error
+      ? error.message
+      : "Не удалось открыть сохранённый запрос."
+  );
+
+  retryButton.hidden = true;
+
+  discardButton.hidden = true;
+}

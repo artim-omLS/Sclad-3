@@ -78,10 +78,10 @@ if ($isMovementReport) {
                     stock_movements.created_at,
                     operations.id AS operation_id,
                     operations.operation_type,
-                    products.id AS product_id,
-                    products.sku,
-                    products.name AS product_name,
-                    products.unit,
+                                       operation_items.product_id AS product_id,
+                    item_snapshot.sku,
+                    item_snapshot.product_name,
+                    item_snapshot.unit,
                     stock_movements.quantity_change
                 FROM stock_movements
                 JOIN operation_items
@@ -90,9 +90,8 @@ if ($isMovementReport) {
                 JOIN operations
                     ON operations.id =
                        operation_items.operation_id
-                JOIN products
-                    ON products.id =
-                       operation_items.product_id
+                JOIN operation_item_snapshots AS item_snapshot
+                    ON item_snapshot.operation_item_id = operation_items.id
                 WHERE stock_movements.warehouse_id = ?
                   AND operations.status = ?';
 

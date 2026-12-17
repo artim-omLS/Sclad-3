@@ -11,13 +11,88 @@ if ($method === 'POST' && $path === '/api/operations') {
     try {
         $pdo = connectDatabase();
 
-        // Проверяем, что пользователь вошёл.
         $sessionUser = currentUser($pdo);
         $userId = (int) $sessionUser['id'];
 
         session_write_close();
 
         $data = readJson();
+
+$requestKey = $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '';
+
+if (
+    !is_string($requestKey) ||
+    !preg_match('/\A[0-9a-f]{32}\z/D', $requestKey)
+) {
+    respond(400, [
+        'error' => 'Укажите корректный Idempotency-Key.',
+    ]);
+}
+
+$canonicalize = static function ($value) use (&$canonicalize) {
+    if (!is_array($value)) {
+        return $value;
+    }
+
+    if (!array_is_list($value)) {
+        ksort($value, SORT_STRING);
+    }
+
+    foreach ($value as $key => $item) {
+        $value[$key] = $canonicalize($item);
+    }
+
+    return $value;
+};
+
+$requestHash = hash(
+    'sha256',
+    json_encode(
+        $canonicalize($data),
+        JSON_UNESCAPED_UNICODE |
+        JSON_UNESCAPED_SLASHES |
+        JSON_PRESERVE_ZERO_FRACTION |
+        JSON_THROW_ON_ERROR
+    )
+);
+
+$reserve = $pdo->prepare(
+    'INSERT INTO operation_requests
+        (request_key, user_id, request_hash)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE request_key = request_key'
+);
+
+$reserve->execute([
+    $requestKey,
+    $userId,
+    $requestHash,
+]);
+
+$pdo->beginTransaction();
+
+$requestQuery = $pdo->prepare(
+    'SELECT user_id, request_hash, operation_id,
+            response_status, response_json
+     FROM operation_requests
+     WHERE request_key = ?
+     FOR UPDATE'
+);
+
+$requestQuery->execute([$requestKey]);
+$storedRequest = $requestQuery->fetch();
+
+if (
+    !$storedRequest ||
+    (int) $storedRequest['user_id'] !== $userId ||
+    !hash_equals($storedRequest['request_hash'], $requestHash)
+) {
+    $pdo->rollBack();
+
+    respond(409, [
+        'error' => 'Ключ уже использован для другого запроса.',
+    ]);
+}
 
         $type = $data['operation_type'] ?? null;
         $fromId = $data['warehouse_from_id'] ?? null;
@@ -132,11 +207,9 @@ if ($method === 'POST' && $path === '/api/operations') {
             $warehouseIds[] = $toId;
         }
 
-        sort($warehouseIds, SORT_NUMERIC);
+     sort($warehouseIds, SORT_NUMERIC);
 
-        $pdo->beginTransaction();
-
-        $userQuery = $pdo->prepare(
+$userQuery = $pdo->prepare(
             'SELECT users.id, users.is_active, roles.code AS role
              FROM users
              JOIN roles ON roles.id = users.role_id
@@ -159,6 +232,64 @@ if ($method === 'POST' && $path === '/api/operations') {
                 403
             );
         }
+
+if ($storedRequest['response_status'] !== null) {
+
+    if (
+        (int) $storedRequest['response_status'] === 409 &&
+        $storedRequest['operation_id'] === null
+    ) {
+        $pdo->commit();
+
+        respond(409, [
+            'error' => 'Результат старого запроса неизвестен. Проверьте историю операций.',
+        ]);
+    }
+
+    if ($user['role'] === 'storekeeper') {
+        $replayAccess = $pdo->prepare(
+            'SELECT 1
+             FROM user_warehouses
+             WHERE user_id = ? AND warehouse_id = ?
+             FOR UPDATE'
+        );
+
+        foreach ($warehouseIds as $warehouseId) {
+            $replayAccess->execute([
+                $userId,
+                $warehouseId,
+            ]);
+
+            if (!$replayAccess->fetchColumn()) {
+                throw new OperationRequestError(
+                    'Нет доступа к одному из складов.',
+                    403
+                );
+            }
+        }
+    }
+
+    $responseData = json_decode(
+        (string) $storedRequest['response_json'],
+        true,
+        512,
+        JSON_THROW_ON_ERROR
+    );
+
+    if (
+        !is_array($responseData) ||
+        (int) $storedRequest['response_status'] !== 201 ||
+        (int) $storedRequest['operation_id'] < 1
+    ) {
+        throw new RuntimeException(
+            'Сохранённый результат повреждён.'
+        );
+    }
+
+    $pdo->commit();
+
+    respond(201, $responseData);
+}
 
         $warehouseQuery = $pdo->prepare(
             'SELECT id, is_active
@@ -379,13 +510,58 @@ if ($method === 'POST' && $path === '/api/operations') {
         );
         $postOperation->execute([$operationId]);
 
-        $pdo->commit();
+    $result = [
+    'message' => 'Операция проведена.',
+    'operation_id' => $operationId,
+    'operation_type' => $type,
+];
 
-        respond(201, [
-            'message' => 'Операция проведена.',
-            'operation_id' => $operationId,
-            'operation_type' => $type,
-        ]);
+$saveRequest = $pdo->prepare(
+    'UPDATE operation_requests
+     SET operation_id = ?,
+         response_status = 201,
+         response_json = ?,
+         completed_at = NOW()
+     WHERE request_key = ?'
+);
+
+$saveRequest->execute([
+    $operationId,
+    json_encode(
+        $result,
+        JSON_UNESCAPED_UNICODE |
+        JSON_UNESCAPED_SLASHES |
+        JSON_THROW_ON_ERROR
+    ),
+    $requestKey,
+]);
+
+$pdo->commit();
+
+respond(201, $result);
+$saveRequest = $pdo->prepare(
+    'UPDATE operation_requests
+     SET operation_id = ?,
+         response_status = 201,
+         response_json = ?,
+         completed_at = NOW()
+     WHERE request_key = ?'
+);
+
+$saveRequest->execute([
+    $operationId,
+    json_encode(
+        $result,
+        JSON_UNESCAPED_UNICODE |
+        JSON_UNESCAPED_SLASHES |
+        JSON_THROW_ON_ERROR
+    ),
+    $requestKey,
+]);
+
+$pdo->commit();
+
+respond(201, $result);
     } catch (OperationRequestError $exception) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();

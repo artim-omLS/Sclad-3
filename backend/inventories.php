@@ -2,6 +2,20 @@
 
 declare(strict_types=1);
 
+class InventoryConflictError extends RuntimeException
+{
+    public array $conflicts;
+
+    public function __construct(array $conflicts)
+    {
+        parent::__construct(
+            'Остатки изменились. Инвентаризация не сохранена.'
+        );
+
+        $this->conflicts = $conflicts;
+    }
+}
+
 if ($method === 'POST' && $path === '/api/inventories') {
     try {
         $pdo = connectDatabase();
@@ -39,48 +53,65 @@ if ($method === 'POST' && $path === '/api/inventories') {
         $checkedItems = [];
         $seenProducts = [];
 
-        foreach ($items as $item) {
-            if (!is_array($item)) {
-                respond(422, [
-                    'error' => 'Некорректная позиция.',
-                ]);
-            }
+       foreach ($items as $item) {
+    if (!is_array($item)) {
+        respond(422, [
+            'error' => 'Некорректная позиция.',
+        ]);
+    }
 
-            $productId = $item['product_id'] ?? null;
-            $actual = $item['actual_quantity'] ?? null;
+    $productId = $item['product_id'] ?? null;
+    $actual = $item['actual_quantity'] ?? null;
 
-            if (
-                !is_int($productId) ||
-                $productId < 1 ||
-                $productId > 2147483647 ||
-                !is_int($actual) ||
-                $actual < 0 ||
-                $actual > 2147483647
-            ) {
-                respond(422, [
-                    'error' => 'Проверьте ID товара и фактический остаток.',
-                ]);
-            }
+    $initialQuantity = $item['initial_quantity'] ?? null;
+    $expectedVersion = $item['expected_version'] ?? null;
 
-            if (isset($seenProducts[$productId])) {
-                respond(422, [
-                    'error' => 'Один товар нельзя указать дважды.',
-                ]);
-            }
+    if (
+        !is_int($productId) ||
+        $productId < 1 ||
+        $productId > 2147483647 ||
+        !is_int($actual) ||
+        $actual < 0 ||
+        $actual > 2147483647 ||
+        !is_int($initialQuantity) ||
+        $initialQuantity < 0 ||
+        $initialQuantity > 2147483647 ||
+        !is_string($expectedVersion) ||
+        !preg_match('/^(0|[1-9][0-9]{0,19})$/D', $expectedVersion) ||
+        (
+            strlen($expectedVersion) === 20 &&
+            strcmp(
+                $expectedVersion,
+                '18446744073709551615'
+            ) > 0
+        )
+    ) {
+        respond(422, [
+            'error' => 'Проверьте товар, количества и версию остатка.',
+        ]);
+    }
 
-            $seenProducts[$productId] = true;
-            $checkedItems[] = [
-                'product_id' => $productId,
-                'actual_quantity' => $actual,
-            ];
-        }
+    if (isset($seenProducts[$productId])) {
+        respond(422, [
+            'error' => 'Один товар нельзя указать дважды.',
+        ]);
+    }
+
+    $seenProducts[$productId] = true;
+
+    $checkedItems[] = [
+        'product_id' => $productId,
+        'actual_quantity' => $actual,
+        'initial_quantity' => $initialQuantity,
+        'expected_version' => $expectedVersion,
+    ];
+}
 
         usort(
             $checkedItems,
             static fn(array $a, array $b): int =>
                 $a['product_id'] <=> $b['product_id']
         );
-
         $pdo->beginTransaction();
 
         $userQuery = $pdo->prepare(
@@ -152,46 +183,82 @@ if ($method === 'POST' && $path === '/api/inventories') {
         );
 
         $balanceQuery = $pdo->prepare(
-            'SELECT quantity
-             FROM stock_balances
-             WHERE warehouse_id = ? AND product_id = ?
-             FOR UPDATE'
+    'SELECT quantity, CAST(`version` AS CHAR) AS version
+     FROM stock_balances
+     WHERE warehouse_id = ? AND product_id = ?
+     FOR UPDATE'
+);
+
+$resultItems = [];
+$conflicts = [];
+
+foreach ($checkedItems as $item) {
+    $productId = $item['product_id'];
+
+    $productQuery->execute([$productId]);
+    $product = $productQuery->fetch();
+
+    if (!$product) {
+        throw new OperationRequestError(
+            'Товар не найден.',
+            404
         );
+    }
 
-        $resultItems = [];
+    if ((int) $product['is_active'] !== 1) {
+        throw new OperationRequestError(
+            'Товар неактивен.',
+            409
+        );
+    }
 
-        foreach ($checkedItems as $item) {
-            $productId = $item['product_id'];
+    $ensureBalance->execute([
+        $warehouseId,
+        $productId,
+    ]);
 
-            $productQuery->execute([$productId]);
-            $product = $productQuery->fetch();
+    $balanceQuery->execute([
+        $warehouseId,
+        $productId,
+    ]);
 
-            if (!$product) {
-                throw new OperationRequestError('Товар не найден.', 404);
-            }
+    $balance = $balanceQuery->fetch();
 
-            if ((int) $product['is_active'] !== 1) {
-                throw new OperationRequestError('Товар неактивен.', 409);
-            }
+    if (!$balance) {
+        throw new RuntimeException(
+            'Не удалось получить остаток.'
+        );
+    }
 
-            $ensureBalance->execute([$warehouseId, $productId]);
-            $balanceQuery->execute([$warehouseId, $productId]);
-            $bookQuantity = $balanceQuery->fetchColumn();
+    $bookQuantity = (int) $balance['quantity'];
+    $currentVersion = (string) $balance['version'];
+    $actualQuantity = $item['actual_quantity'];
 
-            if ($bookQuantity === false) {
-                throw new RuntimeException('Не удалось получить остаток.');
-            }
+    if (
+        $item['expected_version'] !== $currentVersion ||
+        $item['initial_quantity'] !== $bookQuantity
+    ) {
+        $conflicts[] = [
+            'product_id' => $productId,
+            'initial_quantity' => $item['initial_quantity'],
+            'current_quantity' => $bookQuantity,
+            'actual_quantity' => $actualQuantity,
+            'expected_version' => $item['expected_version'],
+            'current_version' => $currentVersion,
+        ];
+    }
 
-            $bookQuantity = (int) $bookQuantity;
-            $actualQuantity = $item['actual_quantity'];
+    $resultItems[] = [
+        'product_id' => $productId,
+        'book_quantity' => $bookQuantity,
+        'actual_quantity' => $actualQuantity,
+        'difference' => $actualQuantity - $bookQuantity,
+    ];
+}
 
-            $resultItems[] = [
-                'product_id' => $productId,
-                'book_quantity' => $bookQuantity,
-                'actual_quantity' => $actualQuantity,
-                'difference' => $actualQuantity - $bookQuantity,
-            ];
-        }
+if ($conflicts) {
+    throw new InventoryConflictError($conflicts);
+}
 
         $inventoryQuery = $pdo->prepare(
             "INSERT INTO inventories
@@ -226,6 +293,17 @@ if ($method === 'POST' && $path === '/api/inventories') {
             'status' => 'confirmed',
             'items' => $resultItems,
         ]);
+
+        } catch (InventoryConflictError $exception) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+
+    respond(409, [
+        'error' => $exception->getMessage(),
+        'conflicts' => $exception->conflicts,
+    ]);
+
     } catch (OperationRequestError $exception) {
         if (isset($pdo) && $pdo->inTransaction()) {
             $pdo->rollBack();
@@ -258,20 +336,26 @@ if ($isInventoryRead) {
         $inventoryId = (int) $inventoryMatches[1];
 
         if ($user['role'] === 'admin') {
-            $query = $pdo->prepare(
-                'SELECT id, warehouse_id, created_by,
-                        status, created_at, confirmed_at
-                 FROM inventories
-                 WHERE id = ?'
+                      $query = $pdo->prepare(
+                'SELECT i.id, i.warehouse_id, i.created_by,
+                        i.status, i.created_at, i.confirmed_at,
+                        s.warehouse_name
+                 FROM inventories i
+                 JOIN inventory_snapshots s
+                     ON s.inventory_id = i.id
+                 WHERE i.id = ?'
             );
             $query->execute([$inventoryId]);
         } elseif ($user['role'] === 'storekeeper') {
 
             $query = $pdo->prepare(
-                'SELECT inventories.id, inventories.warehouse_id,
+                               'SELECT inventories.id, inventories.warehouse_id,
                         inventories.created_by, inventories.status,
-                        inventories.created_at, inventories.confirmed_at
+                        inventories.created_at, inventories.confirmed_at,
+                        s.warehouse_name
                  FROM inventories
+                 JOIN inventory_snapshots s
+                     ON s.inventory_id = inventories.id
                  JOIN user_warehouses
                      ON user_warehouses.warehouse_id =
                         inventories.warehouse_id
@@ -302,16 +386,16 @@ if ($isInventoryRead) {
             ]);
         }
 
-        $itemsQuery = $pdo->prepare(
+            $itemsQuery = $pdo->prepare(
             'SELECT inventory_items.product_id,
-                    products.sku,
-                    products.name AS product_name,
-                    products.unit,
+                    snapshot.sku,
+                    snapshot.product_name,
+                    snapshot.unit,
                     inventory_items.book_quantity,
                     inventory_items.actual_quantity
              FROM inventory_items
-             JOIN products
-                 ON products.id = inventory_items.product_id
+             JOIN inventory_item_snapshots snapshot
+                 ON snapshot.inventory_item_id = inventory_items.id
              WHERE inventory_items.inventory_id = ?
              ORDER BY inventory_items.product_id'
         );
